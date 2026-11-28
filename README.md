@@ -318,23 +318,23 @@ Hide the controls with `display.navigation: false`.
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `entity` | string | **required** | Entity ID to display |
-| `secondary_entity` | string | - | Optional second entity to combine per cell (hourly and minute mode) |
-| `operation` | string | `difference` | How to combine the two entities: `difference` (`entity` - `secondary_entity`) or `sum` |
-| `title` | string | Entity friendly name | Card title; `title: null` hides the header (the editor's Show title switch) |
-| `mode` | string | `hourly` | Heatmap granularity: `hourly`, `daily`, or `minute` (rows are hours, see [Minute Mode](#minute-mode-example)) |
-| `orientation` | string | `vertical` | Grid layout: `vertical` (dates down the side) or `horizontal` (dates across, carpet plot) |
-| `time_interval` | number | `1` | Hours per cell on the time axis: `1`, `2`, `3`, `4`, `6`, `8`, `12` or `24` (hourly mode only) |
-| `minute_interval` | number | `5` | Minutes per cell: `5`, `10`, `15`, `20` or `30` (minute mode only) |
-| `minute_rows` | string | `hour` | Minute mode rows: `hour` (one row per clock hour) or `day` (one row per day, see [One row per day](#one-row-per-day)) |
+| `aggregate` | string | `mean` | Daily aggregate statistic: `mean`, `min`, `max`, or `last` (daily mode). `last` = final hour's value of each day |
 | `data` | object | - | Data range configuration (see below) |
 | `days` | number | `21` (`1` in minute mode, `7` with `minute_rows: day`) | Days of history to show (hourly mode: 1-365; minute mode: 1-31, or 1-365 with `minute_rows: day`) |
-| `weeks` | number | `12` | Weeks of history to show (daily mode, 1-52) |
-| `aggregate` | string | `mean` | Daily aggregate statistic: `mean`, `min`, `max`, or `last` (daily mode). `last` = final hour's value of each day |
-| `smoothing` | boolean | `false` | Spread each step of a low-precision `total`/`total_increasing` sensor over the flat stretch before it (hourly and minute mode) - see [Low-precision energy sensors](#low-precision-energy-sensors-smoothing) |
-| `treat_as` | string | - | Set to `measurement` for a `state_class: total` entity that fluctuates (e.g. a live count) rather than accumulates (e.g. an energy meter) - see below |
 | `device_class` | string | From entity | Device class to pick the default scale with when the entity has none of its own (the entity's own device class wins) |
 | `display` | object | - | Display options (see below) |
+| `minute_interval` | number | `5` | Minutes per cell: `5`, `10`, `15`, `20` or `30` (minute mode only) |
+| `minute_rows` | string | `hour` | Minute mode rows: `hour` (one row per clock hour) or `day` (one row per day, see [One row per day](#one-row-per-day)) |
+| `mode` | string | `hourly` | Heatmap granularity: `hourly`, `daily`, or `minute` (rows are hours, see [Minute Mode](#minute-mode-example)) |
+| `operation` | string | `difference` | How to combine the two entities: `difference` (`entity` - `secondary_entity`) or `sum` |
+| `orientation` | string | `vertical` | Grid layout: `vertical` (dates down the side) or `horizontal` (dates across, carpet plot) |
 | `scale` | string or object | Auto (by device class) | Built-in scale name or custom scale definition |
+| `secondary_entity` | string | - | Optional second entity to combine per cell (hourly and minute mode) |
+| `smoothing` | boolean | `false` | Spread each step of a low-precision `total`/`total_increasing` sensor over the flat stretch before it (hourly and minute mode) - see [Low-precision energy sensors](#low-precision-energy-sensors-smoothing) |
+| `time_interval` | number | `1` | Hours per cell on the time axis: `1`, `2`, `3`, `4`, `6`, `8`, `12` or `24` (hourly mode only) |
+| `title` | string | Entity friendly name | Card title; `title: null` hides the header (the editor's Show title switch) |
+| `treat_as` | string | - | Set to `measurement` for a `state_class: total` entity that fluctuates (e.g. a live count) rather than accumulates (e.g. an energy meter) - see below |
+| `weeks` | number | `12` | Weeks of history to show (daily mode, 1-52) |
 
 ### Data Options
 
@@ -347,11 +347,11 @@ Hide the controls with `display.navigation: false`.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `display.legend` | boolean | `true` | Show or hide the color scale legend |
-| `display.labels` | boolean | `false` | Show numeric values inside each cell (opt-in) |
-| `display.hide_zero` | boolean | `false` | When labels are on, omit the label if the value displays as 0 |
 | `display.decimals` | number | Auto | Fixed decimal places (0-10) for cell labels and legend tick labels |
 | `display.height` | number | Auto | Fixed height in pixels for the grid; cells and date labels adapt to fit |
+| `display.hide_zero` | boolean | `false` | When labels are on, omit the label if the value displays as 0 |
+| `display.labels` | boolean | `false` | Show numeric values inside each cell (opt-in) |
+| `display.legend` | boolean | `true` | Show or hide the color scale legend |
 | `display.navigation` | boolean | `true` | Show the history navigation controls above the grid |
 | `display.time_labels` | number | Auto | Label every Nth slot (1-24) on the time axis (every Nth hour with `minute_rows: day`); omit to let the card choose |
 
@@ -371,15 +371,15 @@ have to be named with `scale`. Any other device class gets `stoplight`.
 | Scale Name | Units | Auto-selected for |
 |------------|-------|--------------|
 | `carbon dioxide` | ppm | carbon_dioxide |
-| `indoor temperature f` | °F | - |
 | `indoor temperature` | °C | - |
+| `indoor temperature f` | °F | - |
 | `nitrogen dioxide eaqi` | µg/m³ | - |
-| `outdoor temperature f` | °F | - |
 | `outdoor temperature` | °C | temperature |
+| `outdoor temperature f` | °F | - |
 | `ozone eaqi` | µg/m³ | - |
 | `pm10 eaqi` | µg/m³ | - |
-| `pm25 eaqi` | µg/m³ | - |
 | `pm25` | µg/m³ | pm25 |
+| `pm25 eaqi` | µg/m³ | - |
 | `sulphur dioxide eaqi` | µg/m³ | - |
 
 ### Relative Scales
