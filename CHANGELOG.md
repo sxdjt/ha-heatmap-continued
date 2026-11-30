@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [2026.11.30-beta.1] - 2026-11-30 (pre-release)
+
+Shorter, filled history navigation buttons, and a compact navigation row.
+
 ### Changed
 - `display.legend_compact` from 2026.11.29-beta.1 is renamed `display.compact`, since it now compacts more than the legend. The old key gives a config error naming the new one.
 - History navigation controls are shorter and easier to see: the buttons are 24px instead of 30px with a filled background in the theme's secondary background color, and the gap under the row is halved (#23). The row now takes about 28px instead of 38px.
