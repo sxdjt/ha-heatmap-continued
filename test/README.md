@@ -18,7 +18,7 @@ Run with `npm test`. It runs every `*.test.js` file here with Node's built-in te
 npm run coverage
 ```
 
-Every line, function and branch of the card's own code is covered (272 functions, 1312 branches; the vendored chroma.js is not measured). Keep it at 100%: a change that adds a function or branch should add the test that covers it. For a per-line list of gaps, add `--test-reporter=lcov --test-reporter-destination=<file>` and look for `FNDA:0` and `BRDA:...,0` lines. Pair `FN` and `FNDA` lines by position, not by name: names repeat.
+Every line, function and branch of the card's own code is covered (274 functions, 1339 branches; the vendored chroma.js is not measured). Keep it at 100%: a change that adds a function or branch should add the test that covers it. For a per-line list of gaps, add `--test-reporter=lcov --test-reporter-destination=<file>` and look for `FNDA:0` and `BRDA:...,0` lines. Pair `FN` and `FNDA` lines by position, not by name: names repeat.
 
 ## Known issues
 
@@ -35,6 +35,7 @@ Sweep findings live in `heatmap-hunt.test.js`. There are no open `todo` tests.
 | `heatmap-history*.test.js` | Raw history fallback (no state_class), DST and +05:30 |
 | `heatmap-minute*.test.js`, `heatmap-smoothing.test.js` | Minute mode (hour and day rows), smoothing |
 | `heatmap-render.test.js` | Full render in HA's order, navigation, legend, tooltip, keyboard, ResizeObserver, headers |
+| `heatmap-title.test.js` | Small title below the grid: config, placement in each legend layout and before data, editor Title position select |
 | `heatmap-legend.test.js` | Legend position and compact legend: config, `thin_ticks()`, the three layouts, header measurement, editor Legend select and Compact switch |
 | `heatmap-coverage.test.js` | Config and custom scale validation, fetch errors, builder edge cases, horizontal layout |
 | `heatmap-editor.test.js` | Editor lifecycle, value-changed handler, switches, range boxes, custom steps, scale docs, card picker |

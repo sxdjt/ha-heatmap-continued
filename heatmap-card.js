@@ -1035,11 +1035,15 @@ const SECTION_COLUMNS = 12;
 const ROW_TITLE_WIDTH_PX = 50;
 
 // Where the first cell starts: the row-title column plus the table cell's default 1px
-// padding either side. Must stay in step with the left margin of `.legend-flat`.
+// padding either side. Must stay in step with the left margins of `.legend-flat` and
+// `.hm-title-below`.
 const ROW_TITLE_GUTTER_PX = ROW_TITLE_WIDTH_PX + 2;
 
 // Values `display.legend` accepts besides true (= 'bottom') and false (hidden).
 const LEGEND_POSITIONS = ['bottom', 'right'];
+
+// Values `display.title` accepts: the ha-card header (default), or small text below (#23).
+const TITLE_POSITIONS = ['header', 'below'];
 
 /*
     Legend label sizes used to thin the ticks so labels never overlap (thin_ticks()).
@@ -1835,9 +1839,13 @@ class HeatmapCard extends LitElement {
         // No meta until the entity has been seen in hass (see fetch_history()): there is
         // no scale or title to draw the grid with yet, only the status.
         if (this.meta === undefined) {
+            const below = (this.title_position() === 'below');
             return html`
-                <ha-card header="${this.config?.title}" id="card">
-                    <div class="card-content">${this.render_status()}</div>
+                <ha-card header="${below ? undefined : this.config?.title}" id="card">
+                    <div class="card-content">
+                        ${this.render_status()}
+                        ${below ? this.render_title_below(this.config?.title) : ''}
+                    </div>
                 </ha-card>
             `;
         }
@@ -1859,12 +1867,15 @@ class HeatmapCard extends LitElement {
                     </table>`;
         /*
             A side legend sits in a row with the grid and is as tall as it. The grid's
-            wrapper takes whatever width the legend leaves, so the grid shrinks rather
-            than the card overflowing its slot.
+            column takes whatever width the legend leaves, so the grid shrinks rather
+            than the card overflowing its slot. The status and the small title go in the
+            same CSS grid, in rows below, so the title can centre under the cells without
+            the legend bar stretching down beside it.
         */
         const legend_right = (this.legend_position() === 'right');
+        const below = (this.title_position() === 'below');
         return html`
-            <ha-card header="${this.meta.title}" id="card">
+            <ha-card header="${below ? undefined : this.meta.title}" id="card">
                 <div class="card-content">
                     ${this.render_navigation()}
                     <p id="grid-hint" class="visually-hidden">Use the arrow keys to move between cells. Enter shows the value.</p>
@@ -1872,13 +1883,38 @@ class HeatmapCard extends LitElement {
                         <div class="hm-with-side-legend">
                             <div class="hm-grid-wrap">${table}</div>
                             ${this.render_legend()}
-                        </div>` : table}
-                    ${this.render_status()}
-                    ${legend_right ? '' : this.render_legend()}
+                            ${this.render_status()}
+                            ${below ? this.render_title_below(this.meta.title) : ''}
+                        </div>` : html`
+                        ${table}
+                        ${this.render_status()}
+                        ${this.render_legend()}
+                        ${below ? this.render_title_below(this.meta.title) : ''}`}
                     ${this.render_tooltip()}
                 </div>
             </ha-card>
         `;
+    }
+
+    // display.title: 'header' (the ha-card header, default) or 'below' (#23).
+    title_position() {
+        return (this.config?.display?.title === 'below') ? 'below' : 'header';
+    }
+
+    /*
+        The title as small centred text at the bottom of the card (display.title: below),
+        in place of the ha-card header. `text` is meta.title (the configured title, or the
+        entity's friendly name), or the configured title before meta exists. Nothing is
+        drawn for no text: `title: null` hides the title in either position.
+
+        Centred on the cells, not the whole card: the left margin is the row-title gutter,
+        as for the compact legend, and with a side legend it sits in the grid's column.
+        A heading, like the header it replaces, so the card keeps its name for screen
+        reader heading navigation.
+    */
+    render_title_below(text) {
+        if (!text) { return ''; }
+        return html`<div class="hm-title-below" role="heading" aria-level="2">${text}</div>`;
     }
 
     /*
@@ -4131,6 +4167,13 @@ class HeatmapCard extends LitElement {
                 `\`display.legend\` must be true, false, ${LEGEND_POSITIONS.join(' or ')}`
             );
         }
+        if (config.display?.title !== undefined &&
+            !TITLE_POSITIONS.includes(config.display.title)) {
+            throw new Error(
+                `\`display.title\` must be ${TITLE_POSITIONS.join(' or ')} ` +
+                "(the title text itself is the top-level `title`)"
+            );
+        }
         if (config.display?.legend_compact !== undefined &&
             typeof(config.display.legend_compact) !== 'boolean') {
             throw new Error("`display.legend_compact` must be a boolean");
@@ -4564,16 +4607,21 @@ class HeatmapCard extends LitElement {
                 below the table's preferred width instead of overflowing the card).
             */
             .hm-with-side-legend {
-                display: flex;
-                align-items: stretch;
-                gap: 8px;
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) auto;
+                column-gap: 8px;
+            }
+            /* Status spans both columns; the small title stays under the grid (#23). */
+            .hm-with-side-legend > h3 {
+                grid-column: 1 / -1;
+            }
+            .hm-with-side-legend > .hm-title-below {
+                grid-column: 1;
             }
             .hm-grid-wrap {
-                flex: 1 1 auto;
                 min-width: 0;
             }
             .legend-side {
-                flex: none;
                 display: flex;
                 align-items: stretch;
                 box-sizing: border-box;
@@ -4617,6 +4665,22 @@ class HeatmapCard extends LitElement {
                 overflow: hidden;
                 visibility: hidden;
                 white-space: nowrap;
+            }
+
+            /*
+                Small title below the grid (display.title: below, #23). Centred on the
+                cells: the left margin is the row-title gutter (ROW_TITLE_GUTTER_PX), as
+                for .legend-flat. In a column too narrow to spare it (a side legend in a
+                small slot) the margin shrinks to nothing, or a long title would be
+                squeezed into a sliver one or two letters wide. Wraps rather than widening
+                the card (friendly names come from integrations and can be long).
+            */
+            .hm-title-below {
+                margin: 8px 0 0 clamp(0px, calc(100% - 52px - 6em), 52px);
+                text-align: center;
+                font-size: 90%;
+                color: var(--secondary-text-color);
+                overflow-wrap: anywhere;
             }
 
             /* History navigation */
@@ -4920,7 +4984,8 @@ class HeatmapCardEditor extends LitElement {
         hide the header (populate_meta() keeps null instead of falling back to the
         friendly name); on removes the key, so the friendly name is back until a title
         is typed. The box is hidden while the header is off: a title typed there would
-        not show.
+        not show. So is the Title position choice (display.title, #23); its value is
+        kept while the title is off, so switching it back on restores the position.
     */
     render_title_fields() {
         const shown = (this._config.title !== null);
@@ -4949,6 +5014,17 @@ class HeatmapCardEditor extends LitElement {
                     .value=${this._config.title || ""}
                     .selector=${{text: {}}}
                     .configValue=${"title"}
+                ></ha-selector>
+                <ha-selector
+                    .hass=${this.myhass}
+                    .required=${false}
+                    .label=${"Title position"}
+                    .selector=${{select: {options: [
+                        { value: 'header', label: 'Header (default)' },
+                        { value: 'below',  label: 'Below the grid, small' }
+                    ]}}}
+                    .value=${this._config.display?.title === 'below' ? 'below' : 'header'}
+                    .configValue=${"display.title"}
                 ></ha-selector>
             ` : ''}
         `;
@@ -6143,18 +6219,25 @@ class HeatmapCardEditor extends LitElement {
 
             /*
                 Legend select (see _legend_choice()): 'hidden' is stored as false and
-                'right' as itself. 'bottom' is the default, so its key is removed (and
-                `display` with it when nothing else is left) rather than written out.
+                'right' as itself. Title position select: 'below' is stored as itself.
+                The defaults ('bottom', 'header', or a cleared select) remove the key
+                (and `display` with it when nothing else is left) rather than being
+                written out.
             */
-            if (key === 'display.legend') {
-                if (!config.display) { config.display = {}; }
-                if (val === 'hidden') {
-                    config.display.legend = false;
-                } else if (val === 'right') {
-                    config.display.legend = 'right';
+            if (key === 'display.legend' || key === 'display.title') {
+                const field = key.split('.')[1];
+                let stored;
+                if (field === 'legend') {
+                    stored = (val === 'hidden') ? false : (val === 'right') ? 'right' : undefined;
                 } else {
-                    delete config.display.legend;
+                    stored = (val === 'below') ? 'below' : undefined;
+                }
+                if (!config.display) { config.display = {}; }
+                if (stored === undefined) {
+                    delete config.display[field];
                     if (Object.keys(config.display).length === 0) { delete config.display; }
+                } else {
+                    config.display[field] = stored;
                 }
                 const event = new Event('config-changed');
                 event.detail = {'config': config};

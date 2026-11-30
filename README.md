@@ -26,6 +26,7 @@ In discussions on my other heatmaps cards, many people have commented that [kand
 - **Visual editor** - configure scales, thresholds, and display options without editing YAML
 - **Custom threshold editor** - build a color scale visually with add/remove steps and a color picker
 - **Configurable legend** - below the grid, to its right, or hidden; a compact style for either position; control decimal places on tick labels
+- **Small title option** - show the title as small text below the grid instead of the card header
 - **Cell value labels** - optional numbers drawn in each cell, with text colour chosen for contrast against the background (opt-in)
 - **Hide zero labels** - when labels are on, optionally omit the label if the value is 0
 - **Min/max override** - lock the color range to fixed values for consistent comparisons
@@ -266,9 +267,12 @@ display:
   height: 150
   legend: right
   legend_compact: true
+  title: below
 ```
 
 `legend: right` puts the legend beside the grid, as tall as the cells, with the highest value at the top. It saves height on a short card; the grid gives up the width the legend needs. `legend_compact: true` draws a thinner bar with small horizontal labels, below the grid or beside it, and leaves out labels that would overlap; the labels at both ends of the scale are always shown. In the visual editor both are under **Card elements**.
+
+`title: below` (under `display`) replaces the large card header with the title in small text, centred under the grid at the bottom of the card. The text is the card's `title`, or the entity's friendly name when none is set, so it can also name a two-entity card. In the visual editor it is the **Title position** choice under the title box.
 
 ---
 
@@ -369,6 +373,7 @@ Hide the controls with `display.navigation: false`.
 | `display.legend_compact` | boolean | `false` | Thin legend with small flat tick labels, in either position; labels that would overlap are left out |
 | `display.navigation` | boolean | `true` | Show the history navigation controls above the grid |
 | `display.time_labels` | number | Auto | Label every Nth slot (1-24) on the time axis (every Nth hour with `minute_rows: day`); omit to let the card choose |
+| `display.title` | string | `header` | `below` shows the title as small centred text at the bottom of the card instead of the card header; `title: null` still hides it |
 
 ---
 
