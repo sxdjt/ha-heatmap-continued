@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [2026.11.30] - 2026-11-30
+
+Stable release of the 2026.11.29-beta.1, 2026.11.30-beta.1 and 2026.11.30-beta.2 pre-releases (details in their entries below): the legend beside the grid and a compact legend (#22), a small title below the grid, shorter navigation buttons, filling the rows set in a sections view, and an exact `display.height` (#23). Thanks to @gcoan for the reports and testing.
+
 ## [2026.11.30-beta.2] - 2026-11-30 (pre-release)
 
 The card can fill the height it is given in a sections view, and `display.height` is now exact.
