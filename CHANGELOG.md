@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [2026.11.30-beta.2] - 2026-11-30 (pre-release)
+
 The card can fill the height it is given in a sections view, and `display.height` is now exact.
 
 ### Added
