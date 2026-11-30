@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `display.legend: right` puts the legend beside the grid instead of below it, as tall as the cells, with the highest value at the top (#22). `true` and `false` work as before; `bottom` is the same as `true`.
+- `display.legend_compact: true` draws a compact legend in either position: a thinner bar with small horizontal labels. Labels that would overlap are left out; both ends of the scale are always labelled.
+- Visual editor: the "Show legend" switch is now a Legend choice (Below the grid, Right of the grid, Hidden) with a "Compact legend" switch.
+
 ## [2026.11.28] - 2026-11-28
 
 Stable release of the 2026.11.26-beta.1 pre-release (details in its entry below). The README option tables now list required options first, then the rest A-Z.

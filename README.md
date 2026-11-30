@@ -25,7 +25,7 @@ In discussions on my other heatmaps cards, many people have commented that [kand
 - **Custom color scales** - define your own absolute or relative scale in YAML
 - **Visual editor** - configure scales, thresholds, and display options without editing YAML
 - **Custom threshold editor** - build a color scale visually with add/remove steps and a color picker
-- **Configurable legend** - show or hide the legend; control decimal places on tick labels
+- **Configurable legend** - below the grid, to its right, or hidden; a compact style for either position; control decimal places on tick labels
 - **Cell value labels** - optional numbers drawn in each cell, with text colour chosen for contrast against the background (opt-in)
 - **Hide zero labels** - when labels are on, optionally omit the label if the value is 0
 - **Min/max override** - lock the color range to fixed values for consistent comparisons
@@ -256,6 +256,20 @@ display:
 
 Cell labels are **opt-in** (`display.labels: true`). Text colour is chosen automatically for contrast against the cell background. With `hide_zero: true`, readings that *display* as zero stay blank so idle hours stay uncluttered - the test is applied to the label after `decimals` rounding, so at `decimals: 2` a reading of `0.004` counts as zero. Labels are also suppressed automatically when the cells are too small to hold them; the width budget comes from the labels actually being drawn, so short labels survive narrower cells than long ones.
 
+### Legend Example
+
+```yaml
+type: custom:heatmap-card
+entity: sensor.outdoor_temperature
+days: 14
+display:
+  height: 150
+  legend: right
+  legend_compact: true
+```
+
+`legend: right` puts the legend beside the grid, as tall as the cells, with the highest value at the top. It saves height on a short card; the grid gives up the width the legend needs. `legend_compact: true` draws a thinner bar with small horizontal labels, below the grid or beside it, and leaves out labels that would overlap; the labels at both ends of the scale are always shown. In the visual editor both are under **Card elements**.
+
 ---
 
 ## Time Axis
@@ -351,7 +365,8 @@ Hide the controls with `display.navigation: false`.
 | `display.height` | number | Auto | Fixed height in pixels for the grid; cells and date labels adapt to fit |
 | `display.hide_zero` | boolean | `false` | When labels are on, omit the label if the value displays as 0 |
 | `display.labels` | boolean | `false` | Show numeric values inside each cell (opt-in) |
-| `display.legend` | boolean | `true` | Show or hide the color scale legend |
+| `display.legend` | boolean or string | `true` | Where the color scale legend goes: `bottom` (or `true`), `right`, or `false` to hide it |
+| `display.legend_compact` | boolean | `false` | Thin legend with small flat tick labels, in either position; labels that would overlap are left out |
 | `display.navigation` | boolean | `true` | Show the history navigation controls above the grid |
 | `display.time_labels` | number | Auto | Label every Nth slot (1-24) on the time axis (every Nth hour with `minute_rows: day`); omit to let the card choose |
 

@@ -1034,6 +1034,29 @@ const SECTION_COLUMNS = 12;
 // Width of the row-title gutter. Must stay in step with `.hm-row-title` in static styles.
 const ROW_TITLE_WIDTH_PX = 50;
 
+// Where the first cell starts: the row-title column plus the table cell's default 1px
+// padding either side. Must stay in step with the left margin of `.legend-flat`.
+const ROW_TITLE_GUTTER_PX = ROW_TITLE_WIDTH_PX + 2;
+
+// Values `display.legend` accepts besides true (= 'bottom') and false (hidden).
+const LEGEND_POSITIONS = ['bottom', 'right'];
+
+/*
+    Legend label sizes used to thin the ticks so labels never overlap (thin_ticks()).
+    Rough on purpose, like LABEL_CHAR_WIDTH_PX: one pixel out costs a label that sits a
+    little close to its neighbour, not a broken layout.
+
+    - LEGEND_COMPACT_CHAR_PX: advance width of one character of a flat compact caption
+      (`.legend-flat`, 70% of the card font).
+    - LEGEND_SIDE_LINE_PX / LEGEND_SIDE_COMPACT_LINE_PX: height of one side caption
+      line at 80% and 70% (`.legend-side`).
+    - LEGEND_LABEL_GAP_PX: clear space wanted between two neighbouring captions.
+*/
+const LEGEND_COMPACT_CHAR_PX = 6;
+const LEGEND_SIDE_LINE_PX = 14;
+const LEGEND_SIDE_COMPACT_LINE_PX = 12;
+const LEGEND_LABEL_GAP_PX = 6;
+
 /*
     How many axis positions to skip between labels so that consecutive labels are at
     least min_px_per_label apart.
@@ -1110,6 +1133,37 @@ function label_stride(label_count, available_px, min_px_per_label) {
 */
 function align_stride(stride, allowed) {
     return allowed.find((value) => value >= stride) ?? allowed[allowed.length - 1];
+}
+
+/*
+    The legend ticks whose captions fit along a legend `length_px` long without
+    overlapping. `ticks` are legend_scale()'s [position_percent, value] pairs in
+    ascending order; `extent_px(tick)` is a caption's size along the legend (its width
+    on a flat legend, its line height on a side legend).
+
+    The first and last ticks are always kept, so the two ends of the scale are always
+    labelled. They are drawn inset (flush with the ends of the bar rather than centred on
+    them), so their centres are clamped inside the bar here too. A middle tick is kept
+    when it clears both the last tick kept and the final tick.
+
+    An unmeasured legend (length 0) keeps every tick, the same first-paint policy as
+    label_stride().
+*/
+function thin_ticks(ticks, length_px, extent_px) {
+    if (!(length_px > 0) || ticks.length <= 2) { return ticks.slice(); }
+    const centre = (tick) => {
+        const half = extent_px(tick) / 2;
+        return Math.min(Math.max((tick[0] / 100) * length_px, half), length_px - half);
+    };
+    const clears = (a, b) => (centre(b) - centre(a)) >=
+        ((extent_px(a) + extent_px(b)) / 2) + LEGEND_LABEL_GAP_PX;
+    const last = ticks[ticks.length - 1];
+    const kept = [ticks[0]];
+    for (const tick of ticks.slice(1, -1)) {
+        if (clears(kept[kept.length - 1], tick) && clears(tick, last)) { kept.push(tick); }
+    }
+    kept.push(last);
+    return kept;
 }
 
 /*
@@ -1755,6 +1809,9 @@ class HeatmapCard extends LitElement {
             // firstUpdated(). Drives axis label thinning; 0 until the first measurement.
             grid_width: 0,
             grid_height: 0,
+            // Height of the grid's header row (the time or date labels), measured with
+            // the grid. A side legend starts below it, beside the first row of cells.
+            grid_header_height: 0,
             // Days the visible window is shifted into the past. 0 is the present;
             // negative values page backwards a whole page at a time.
             view_offset: 0
@@ -1787,11 +1844,7 @@ class HeatmapCard extends LitElement {
         // Evaluate once per render - render_cell is called thousands of times.
         this._labels_legible = this.labels_are_legible(this.widest_label_length());
         const is_horizontal = (this.config?.orientation === 'horizontal');
-        return html`
-            <ha-card header="${this.meta.title}" id="card">
-                <div class="card-content">
-                    ${this.render_navigation()}
-                    <p id="grid-hint" class="visually-hidden">Use the arrow keys to move between cells. Enter shows the value.</p>
+        const table = html`
                     <table id="grid" class="${this.grid_css_class()}" style="${this.grid_style()}"
                         aria-describedby="grid-hint" @keydown=${this.grid_keydown}>
                         <thead>
@@ -1803,9 +1856,25 @@ class HeatmapCard extends LitElement {
                         <tbody>
                     ${is_horizontal ? this.render_rows_horizontal() : this.render_rows_vertical()}
                         </tbody>
-                    </table>
+                    </table>`;
+        /*
+            A side legend sits in a row with the grid and is as tall as it. The grid's
+            wrapper takes whatever width the legend leaves, so the grid shrinks rather
+            than the card overflowing its slot.
+        */
+        const legend_right = (this.legend_position() === 'right');
+        return html`
+            <ha-card header="${this.meta.title}" id="card">
+                <div class="card-content">
+                    ${this.render_navigation()}
+                    <p id="grid-hint" class="visually-hidden">Use the arrow keys to move between cells. Enter shows the value.</p>
+                    ${legend_right ? html`
+                        <div class="hm-with-side-legend">
+                            <div class="hm-grid-wrap">${table}</div>
+                            ${this.render_legend()}
+                        </div>` : table}
                     ${this.render_status()}
-                    ${this.render_legend()}
+                    ${legend_right ? '' : this.render_legend()}
                     ${this.render_tooltip()}
                 </div>
             </ha-card>
@@ -2529,39 +2598,140 @@ class HeatmapCard extends LitElement {
     }
 
     /*
-        Renders the color scale legend bar and its tick labels below the heatmap.
-        Hidden when config.display.legend is explicitly false.
+        Where the legend goes: 'bottom', 'right', or null when it is hidden.
+        `display.legend` is true (the old spelling of 'bottom'), false, 'bottom' or
+        'right'; setConfig() rejects anything else, and unset means 'bottom'.
+    */
+    legend_position() {
+        const legend = this.config.display?.legend;
+        if (legend === false) { return null; }
+        return (legend === 'right') ? 'right' : 'bottom';
+    }
 
-        The legend is a gradient div whose background CSS is set inline (Lit's CSS
-        templating doesn't cleanly handle dynamic linear-gradient values).
-        Tick positions and labels come from legend_scale(). Labels are rotated 90
-        degrees via CSS; a hidden "shadow" copy of each label provides height so
-        the container sizes correctly despite the absolute-positioned ticks.
+    // display.legend_compact: the thin legend with small flat captions, either position.
+    legend_is_compact() {
+        return this.config.display?.legend_compact === true;
+    }
 
-        The decimals option (config.display.decimals) fixes the number of decimal
-        places on tick labels; omitting it lets the raw data value render as-is.
+    /*
+        A legend tick's caption, e.g. "12.5 °C". display.decimals (integer 0+) fixes the
+        decimal places; unset lets the value render as it is.
+    */
+    legend_tick_text(value) {
+        const decimals = this.config.display?.decimals;
+        const text = Number.isInteger(decimals) ? Number(value).toFixed(decimals) : value;
+        const unit = this.meta.scale.unit;
+        return unit ? `${text} ${unit}` : `${text}`;
+    }
+
+    /*
+        Class for the caption of shown tick `index` of `count`: the end captions are drawn
+        flush with the ends of the bar (thin_ticks() assumes this), the rest centred on
+        their tick. A lone tick counts as the first.
+    */
+    legend_end_class(index, count) {
+        if (index === 0) { return 'first'; }
+        return (index === count - 1) ? 'last' : '';
+    }
+
+    /*
+        Renders the color scale legend: below the grid (the original legend, or the flat
+        compact one) or beside it (render_legend_side()). Hidden when display.legend is
+        false.
+
+        Every legend is a gradient div whose background CSS is set inline (Lit's CSS
+        templating doesn't cleanly handle dynamic linear-gradient values), with tick
+        positions and labels from legend_scale() and captions from legend_tick_text().
+        In the original legend, drawn here, labels are rotated 90 degrees via CSS; a
+        hidden "shadow" copy of each label provides height so the container sizes
+        correctly despite the absolute-positioned ticks.
     */
     render_legend() {
-        if (this.config.display.legend === false) {
+        const position = this.legend_position();
+        if (position === null) {
             return;
         }
+        if (position === 'right') {
+            return this.render_legend_side();
+        }
+        if (this.legend_is_compact()) {
+            return this.render_legend_flat();
+        }
         const ticks = this.legend_scale(this.meta.scale);
-        // display.decimals: integer 0+ sets fixed decimal places; undefined/non-integer = auto
-        const decimals = this.config.display?.decimals;
-        const fmt = (val) => Number.isInteger(decimals) ? Number(val).toFixed(decimals) : val;
         return html`
             <div class="legend-container">
                 <div id="legend" style="background: linear-gradient(90deg, ${this.meta.scale.css})"></div>
                 <div class="tick-container">
                     ${ticks.map((tick) => html`
                         <div class="legend-tick" style="left: ${tick[0]}%;">
-                            <div class="caption">${fmt(tick[1])} ${this.meta.scale.unit}</div>
+                            <div class="caption">${this.legend_tick_text(tick[1])}</div>
                         </div>
-                        <span class="legend-shadow">${fmt(tick[1])} ${this.meta.scale.unit}</span>`
+                        <span class="legend-shadow">${this.legend_tick_text(tick[1])}</span>`
                     )}
                 </div>
             </div>
         `
+    }
+
+    /*
+        Compact legend below the grid: a thin bar under the cells (it starts after the
+        row-title gutter, so its ends line up with the first and last columns) with
+        small horizontal captions. Captions that would overlap are dropped
+        (thin_ticks()), measured against the grid's width from the ResizeObserver.
+    */
+    render_legend_flat() {
+        const ticks = this.legend_scale(this.meta.scale);
+        const length = this.grid_width - ROW_TITLE_GUTTER_PX;
+        const shown = thin_ticks(ticks, length,
+            (tick) => this.legend_tick_text(tick[1]).length * LEGEND_COMPACT_CHAR_PX);
+        return html`
+            <div class="legend-flat">
+                <div class="legend-bar" style="background: linear-gradient(90deg, ${this.meta.scale.css})"></div>
+                <div class="legend-ticks">
+                    ${shown.map((tick, index) => html`
+                        <div class="legend-mark" style="left: ${tick[0]}%;"></div>
+                        <div class="legend-caption ${this.legend_end_class(index, shown.length)}"
+                            style="left: ${tick[0]}%;">${this.legend_tick_text(tick[1])}</div>`
+                    )}
+                </div>
+            </div>
+        `;
+    }
+
+    /*
+        Legend to the right of the grid (display.legend: right), normal or compact. The
+        bar runs beside the cells only: it starts below the header row (padding-top is the
+        measured header height) and ends with the last row. The highest value is at the
+        top, so the gradient runs bottom to top (0deg).
+
+        Captions are absolutely positioned and so give the column no width; a hidden copy
+        of every caption (`.legend-sizer`, all ticks, not just the shown ones) does, so the
+        column keeps one width while ticks are thinned in and out.
+    */
+    render_legend_side() {
+        const compact = this.legend_is_compact();
+        const ticks = this.legend_scale(this.meta.scale);
+        // 0 until measured, which keeps every tick (thin_ticks()).
+        // Lit property declarations are not defaults: unset until the first measurement.
+        const header = this.grid_header_height ?? 0;
+        const length = (this.grid_height > 0) ? (this.grid_height - header) : 0;
+        const line = compact ? LEGEND_SIDE_COMPACT_LINE_PX : LEGEND_SIDE_LINE_PX;
+        const shown = thin_ticks(ticks, length, () => line);
+        return html`
+            <div class="legend-side${compact ? ' compact' : ''}" style="padding-top: ${header}px;">
+                <div class="legend-bar" style="background: linear-gradient(0deg, ${this.meta.scale.css})"></div>
+                <div class="legend-ticks">
+                    ${shown.map((tick, index) => html`
+                        <div class="legend-mark" style="bottom: ${tick[0]}%;"></div>
+                        <div class="legend-caption ${this.legend_end_class(index, shown.length)}"
+                            style="bottom: ${tick[0]}%;">${this.legend_tick_text(tick[1])}</div>`
+                    )}
+                    ${ticks.map((tick) => html`
+                        <div class="legend-sizer">${this.legend_tick_text(tick[1])}</div>`
+                    )}
+                </div>
+            </div>
+        `;
     }
 
     /*
@@ -2897,12 +3067,17 @@ class HeatmapCard extends LitElement {
         this._grid_observer = new ResizeObserver((entries) => {
             const box = entries[0]?.contentRect;
             if (!box) { return; }
+            // Read after layout, so this costs no extra layout pass. Only a side legend
+            // uses it (render_legend_side()), but it changes with the table's own size.
+            const header = grid.tHead?.getBoundingClientRect().height ?? 0;
             // Only react to whole-pixel changes. Writing these properties re-renders, and
             // a re-render can nudge the box by a fraction, which would otherwise loop.
             if (Math.abs(box.width - this.grid_width) < 1 &&
-                Math.abs(box.height - this.grid_height) < 1) { return; }
+                Math.abs(box.height - this.grid_height) < 1 &&
+                Math.abs(header - this.grid_header_height) < 1) { return; }
             this.grid_width = box.width;
             this.grid_height = box.height;
+            this.grid_header_height = header;
         });
         this._grid_observer.observe(grid);
     }
@@ -3950,8 +4125,15 @@ class HeatmapCard extends LitElement {
             throw new Error("`display` must be an object");
         }
         if (config.display?.legend !== undefined &&
-            typeof(config.display.legend) !== 'boolean') {
-            throw new Error("`display.legend` must be a boolean");
+            typeof(config.display.legend) !== 'boolean' &&
+            !LEGEND_POSITIONS.includes(config.display.legend)) {
+            throw new Error(
+                `\`display.legend\` must be true, false, ${LEGEND_POSITIONS.join(' or ')}`
+            );
+        }
+        if (config.display?.legend_compact !== undefined &&
+            typeof(config.display.legend_compact) !== 'boolean') {
+            throw new Error("`display.legend_compact` must be a boolean");
         }
         if (config.display?.labels !== undefined &&
             typeof(config.display.labels) !== 'boolean') {
@@ -4322,6 +4504,121 @@ class HeatmapCard extends LitElement {
                 visibility: hidden;
             }
 
+            /*
+                Compact and side legends (render_legend_flat(), render_legend_side()).
+                Captions are flat and in the axis labels' color at full opacity; only
+                the tick marks are dimmed. The end captions sit flush with the ends of
+                the bar (.first, .last), which thin_ticks() relies on.
+            */
+            .legend-flat,
+            .legend-side {
+                color: var(--secondary-text-color);
+            }
+            .legend-bar {
+                outline: 1px solid;
+            }
+            .legend-mark {
+                position: absolute;
+                opacity: 0.7;
+            }
+            .legend-caption {
+                position: absolute;
+                white-space: nowrap;
+            }
+
+            /*
+                Compact legend below the grid. The left margin is the row-title gutter
+                (ROW_TITLE_GUTTER_PX), so the bar spans exactly the cells above it.
+            */
+            .legend-flat {
+                margin: 8px 0 0 52px;
+                font-size: 70%;
+            }
+            .legend-flat .legend-bar {
+                height: 6px;
+            }
+            .legend-flat .legend-ticks {
+                position: relative;
+                height: calc(6px + 1.2em);
+            }
+            .legend-flat .legend-mark {
+                top: 0;
+                height: 4px;
+                border-left: 1px solid;
+            }
+            .legend-flat .legend-caption {
+                top: 6px;
+                line-height: 1.2;
+                transform: translateX(-50%);
+            }
+            .legend-flat .legend-caption.first {
+                transform: none;
+            }
+            .legend-flat .legend-caption.last {
+                transform: translateX(-100%);
+            }
+
+            /*
+                Side legend. The row stretches the legend to the grid's height; the
+                grid's wrapper takes the remaining width (min-width: 0 lets it shrink
+                below the table's preferred width instead of overflowing the card).
+            */
+            .hm-with-side-legend {
+                display: flex;
+                align-items: stretch;
+                gap: 8px;
+            }
+            .hm-grid-wrap {
+                flex: 1 1 auto;
+                min-width: 0;
+            }
+            .legend-side {
+                flex: none;
+                display: flex;
+                align-items: stretch;
+                box-sizing: border-box;
+                font-size: 80%;
+            }
+            .legend-side.compact {
+                font-size: 70%;
+            }
+            .legend-side .legend-bar {
+                flex: none;
+                width: 10px;
+            }
+            .legend-side.compact .legend-bar {
+                width: 6px;
+            }
+            .legend-side .legend-ticks {
+                position: relative;
+                flex: none;
+                padding-left: 7px;
+            }
+            .legend-side .legend-mark {
+                left: 0;
+                width: 4px;
+                height: 0;
+                border-top: 1px solid;
+            }
+            .legend-side .legend-caption {
+                left: 7px;
+                line-height: 1;
+                transform: translateY(50%);
+            }
+            .legend-side .legend-caption.first {
+                transform: none;
+            }
+            .legend-side .legend-caption.last {
+                transform: translateY(100%);
+            }
+            /* Gives the column its width; see render_legend_side(). */
+            .legend-side .legend-sizer {
+                height: 0;
+                overflow: hidden;
+                visibility: hidden;
+                white-space: nowrap;
+            }
+
             /* History navigation */
             .nav-controls {
                 display: flex;
@@ -4564,6 +4861,18 @@ class HeatmapCardEditor extends LitElement {
     */
     _control_name(text) {
         return html`<span class="visually-hidden">${text}</span>`;
+    }
+
+    /*
+        The Legend select's value for the current config: 'bottom', 'right' or 'hidden'.
+        'hidden' stands for `display.legend: false`, which a select cannot hold (its
+        values are strings); true, 'bottom' and unset all show as 'bottom'. The
+        value-changed handler in createRenderRoot() maps the choice back.
+    */
+    _legend_choice() {
+        const legend = this._config.display?.legend;
+        if (legend === false) { return 'hidden'; }
+        return (legend === 'right') ? 'right' : 'bottom';
     }
 
     /*
@@ -5436,7 +5745,7 @@ class HeatmapCardEditor extends LitElement {
           - Weeks/Days field (context-dependent on mode)
           - Aggregate selector (daily mode only)
           - Color scale picker or custom scale editor
-          - Card elements section (legend toggle, legend decimals)
+          - Card elements section (navigation, legend position and compact, labels, decimals)
     */
     render() {
         if (this.myhass === undefined || this._config === undefined) { return; }
@@ -5496,6 +5805,13 @@ class HeatmapCardEditor extends LitElement {
         const orientation_options = [
             { value: 'vertical',   label: 'Vertical (default) - dates down the side' },
             { value: 'horizontal', label: 'Horizontal - dates across, carpet plot' }
+        ];
+
+        // Legend position; 'hidden' is editor-only and stored as false (see _legend_choice()).
+        const legend_options = [
+            { value: 'bottom', label: 'Below the grid (default)' },
+            { value: 'right',  label: 'Right of the grid' },
+            { value: 'hidden', label: 'Hidden' }
         ];
 
         /*
@@ -5653,19 +5969,29 @@ class HeatmapCardEditor extends LitElement {
                             }}
                         >${this._control_name('Show history navigation')}</ha-switch>
                     </div>
-                    <div class="toggle-row">
-                        <label>Show legend</label>
-                        <ha-switch
-                            aria-label="Show legend"
-                            .checked=${this._config.display?.legend !== false}
-                            @change=${(e) => {
-                                const config = deep_clone(this._config);
-                                if (!config.display) { config.display = {}; }
-                                config.display.legend = e.target.checked;
-                                this._dispatch_config(config);
-                            }}
-                        >${this._control_name('Show legend')}</ha-switch>
-                    </div>
+                    <ha-selector
+                        .hass=${this.myhass}
+                        .required=${false}
+                        .label=${"Legend"}
+                        .selector=${{select: {options: legend_options}}}
+                        .value=${this._legend_choice()}
+                        .configValue=${"display.legend"}
+                    ></ha-selector>
+                    ${this._legend_choice() !== 'hidden' ? html`
+                        <div class="toggle-row">
+                            <label>Compact legend</label>
+                            <ha-switch
+                                aria-label="Compact legend"
+                                .checked=${this._config.display?.legend_compact === true}
+                                @change=${(e) => {
+                                    const config = deep_clone(this._config);
+                                    if (!config.display) { config.display = {}; }
+                                    config.display.legend_compact = e.target.checked;
+                                    this._dispatch_config(config);
+                                }}
+                            >${this._control_name('Compact legend')}</ha-switch>
+                        </div>
+                    ` : ''}
                     <div class="toggle-row">
                         <label>Show cell labels</label>
                         <ha-switch
@@ -5813,6 +6139,27 @@ class HeatmapCardEditor extends LitElement {
             */
             if (key === 'minute_rows' && val !== (this._config.minute_rows ?? 'hour')) {
                 delete config['days'];
+            }
+
+            /*
+                Legend select (see _legend_choice()): 'hidden' is stored as false and
+                'right' as itself. 'bottom' is the default, so its key is removed (and
+                `display` with it when nothing else is left) rather than written out.
+            */
+            if (key === 'display.legend') {
+                if (!config.display) { config.display = {}; }
+                if (val === 'hidden') {
+                    config.display.legend = false;
+                } else if (val === 'right') {
+                    config.display.legend = 'right';
+                } else {
+                    delete config.display.legend;
+                    if (Object.keys(config.display).length === 0) { delete config.display; }
+                }
+                const event = new Event('config-changed');
+                event.detail = {'config': config};
+                this.dispatchEvent(event);
+                return;
             }
 
             /*

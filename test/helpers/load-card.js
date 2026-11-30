@@ -80,6 +80,8 @@ function loadCard(options = {}) {
             SCALE_ALIASES,
             label_stride,
             align_stride,
+            thin_ticks,
+            LEGEND_LABEL_GAP_PX,
             local_hour_start,
             history_value,
             history_periods,

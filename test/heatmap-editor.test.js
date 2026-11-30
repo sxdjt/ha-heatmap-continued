@@ -143,18 +143,18 @@ test('display fields show their configured values', async () => {
 
 test('the Card elements switches write display keys, creating display when needed', async () => {
     const editor = await editorFor({ display: { labels: true } });
-    const switches = handlers(editor.render()).filter((fn) => /config\.display\.(navigation|legend|labels|hide_zero) = e\.target\.checked/.test(String(fn)));
+    const switches = handlers(editor.render()).filter((fn) => /config\.display\.(navigation|legend_compact|labels|hide_zero) = e\.target\.checked/.test(String(fn)));
     assert.equal(switches.length, 4);
     for (const fn of switches) { fn({ target: { checked: false } }); }
     const keys = editor.dispatched_events.map((e) => plain(e.detail.config.display));
     assert.deepEqual(Array.from(keys, (d) => Object.keys(d).filter((k) => d[k] === false)),
-        [['navigation'], ['legend'], ['labels'], ['hide_zero']]);
+        [['navigation'], ['legend_compact'], ['labels'], ['hide_zero']]);
 
     const bare = await editorFor({});
     const [navigation] = handlers(bare.render()).filter((fn) => /config\.display\.navigation =/.test(String(fn)));
     navigation({ target: { checked: true } });
     assert.deepEqual(last(bare).display, { navigation: true });
-    for (const key of ['legend', 'labels']) {
+    for (const key of ['legend_compact', 'labels']) {
         const fresh = await editorFor({});
         const [fn] = handlers(fresh.render()).filter((h) => new RegExp(`config\\.display\\.${key} =`).test(String(h)));
         fn({ target: { checked: true } });
