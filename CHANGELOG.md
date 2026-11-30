@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [2026.11.29-beta.1] - 2026-11-29 (pre-release)
+
+Compact dashboard options: the legend beside the grid, a compact legend, and a small title below the grid.
+
 ### Added
 - `display.legend: right` puts the legend beside the grid instead of below it, as tall as the cells, with the highest value at the top (#22). `true` and `false` work as before; `bottom` is the same as `true`.
 - `display.legend_compact: true` draws a compact legend in either position: a thinner bar with small horizontal labels. Labels that would overlap are left out; both ends of the scale are always labelled.
