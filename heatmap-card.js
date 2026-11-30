@@ -2581,8 +2581,9 @@ class HeatmapCard extends LitElement {
     render_navigation() {
         if (this.config.display?.navigation === false) { return; }
         const browsing_history = (this.view_offset < 0);
+        // display.compact shrinks this row too: buttons no taller than the text.
         return html`
-            <div class="nav-controls">
+            <div class="nav-controls${this.is_compact() ? ' compact' : ''}">
                 <button
                     class="nav-btn"
                     title="Earlier"
@@ -2644,9 +2645,10 @@ class HeatmapCard extends LitElement {
         return (legend === 'right') ? 'right' : 'bottom';
     }
 
-    // display.legend_compact: the thin legend with small flat captions, either position.
-    legend_is_compact() {
-        return this.config.display?.legend_compact === true;
+    // display.compact: the thin legend with small flat captions, either position, and
+    // navigation buttons no taller than their text.
+    is_compact() {
+        return this.config.display?.compact === true;
     }
 
     /*
@@ -2690,7 +2692,7 @@ class HeatmapCard extends LitElement {
         if (position === 'right') {
             return this.render_legend_side();
         }
-        if (this.legend_is_compact()) {
+        if (this.is_compact()) {
             return this.render_legend_flat();
         }
         const ticks = this.legend_scale(this.meta.scale);
@@ -2745,7 +2747,7 @@ class HeatmapCard extends LitElement {
         column keeps one width while ticks are thinned in and out.
     */
     render_legend_side() {
-        const compact = this.legend_is_compact();
+        const compact = this.is_compact();
         const ticks = this.legend_scale(this.meta.scale);
         // 0 until measured, which keeps every tick (thin_ticks()).
         // Lit property declarations are not defaults: unset until the first measurement.
@@ -4174,9 +4176,14 @@ class HeatmapCard extends LitElement {
                 "(the title text itself is the top-level `title`)"
             );
         }
-        if (config.display?.legend_compact !== undefined &&
-            typeof(config.display.legend_compact) !== 'boolean') {
-            throw new Error("`display.legend_compact` must be a boolean");
+        // Named legend_compact in 2026.11.29-beta.1 only. Unknown display keys are
+        // otherwise ignored, so without this the beta key would silently stop working.
+        if (config.display?.legend_compact !== undefined) {
+            throw new Error("`display.legend_compact` is now `display.compact`");
+        }
+        if (config.display?.compact !== undefined &&
+            typeof(config.display.compact) !== 'boolean') {
+            throw new Error("`display.compact` must be a boolean");
         }
         if (config.display?.labels !== undefined &&
             typeof(config.display.labels) !== 'boolean') {
@@ -4684,11 +4691,16 @@ class HeatmapCard extends LitElement {
             }
 
             /* History navigation */
+            /*
+                Buttons are filled with --secondary-background-color and use
+                --primary-text-color, so the arrows and "Now" keep well over 4.5:1 in both
+                default themes. 24px is the WCAG 2.5.8 minimum target size.
+            */
             .nav-controls {
                 display: flex;
                 align-items: center;
                 gap: 8px;
-                margin-bottom: 8px;
+                margin-bottom: 4px;
                 color: var(--secondary-text-color);
             }
             .nav-range {
@@ -4699,20 +4711,38 @@ class HeatmapCard extends LitElement {
                 text-overflow: ellipsis;
             }
             .nav-btn {
-                background: transparent;
-                color: var(--secondary-text-color);
-                border: 1.5px solid var(--divider-color);
-                border-radius: 8px;
-                min-width: 30px;
-                height: 30px;
-                padding: 0 8px;
+                background: var(--secondary-background-color);
+                color: var(--primary-text-color);
+                border: 1px solid var(--divider-color);
+                border-radius: 6px;
+                min-width: 24px;
+                height: 24px;
+                padding: 0 6px;
                 cursor: pointer;
+                font-family: inherit;
                 font-size: 100%;
                 line-height: 1;
             }
             .nav-btn:hover:not([disabled]) {
-                color: var(--primary-text-color);
                 border-color: var(--primary-color);
+            }
+            /*
+                Compact: 18px buttons, only a little taller than the range text, which
+                keeps the normal size so it matches the axis labels. Text height exactly
+                (tried first) left the arrow touching the button edges and looked
+                squashed. They stay 24px wide with an 8px gap, which meets WCAG 2.5.8 by
+                its spacing exception: a 24px circle on each button reaches no other
+                target.
+            */
+            .nav-controls.compact .nav-btn {
+                height: 18px;
+                font-size: 90%;
+                border: 0;
+                border-radius: 4px;
+            }
+            /* An inset ring, not a text color: --primary-color text is 2.6:1 on the fill. */
+            .nav-controls.compact .nav-btn:hover:not([disabled]) {
+                box-shadow: inset 0 0 0 1px var(--primary-color);
             }
             /*
                 Disabled means "already at the present", which is a normal resting state
@@ -6053,19 +6083,19 @@ class HeatmapCardEditor extends LitElement {
                         .value=${this._legend_choice()}
                         .configValue=${"display.legend"}
                     ></ha-selector>
-                    ${this._legend_choice() !== 'hidden' ? html`
+                    ${(this._legend_choice() !== 'hidden' || this._config.display?.navigation !== false) ? html`
                         <div class="toggle-row">
-                            <label>Compact legend</label>
+                            <label>Compact legend and navigation</label>
                             <ha-switch
-                                aria-label="Compact legend"
-                                .checked=${this._config.display?.legend_compact === true}
+                                aria-label="Compact legend and navigation"
+                                .checked=${this._config.display?.compact === true}
                                 @change=${(e) => {
                                     const config = deep_clone(this._config);
                                     if (!config.display) { config.display = {}; }
-                                    config.display.legend_compact = e.target.checked;
+                                    config.display.compact = e.target.checked;
                                     this._dispatch_config(config);
                                 }}
-                            >${this._control_name('Compact legend')}</ha-switch>
+                            >${this._control_name('Compact legend and navigation')}</ha-switch>
                         </div>
                     ` : ''}
                     <div class="toggle-row">

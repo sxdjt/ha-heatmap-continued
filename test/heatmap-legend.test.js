@@ -47,29 +47,37 @@ test('display.legend takes true, false, bottom or right', () => {
     }
 });
 
-test('display.legend_compact must be a boolean', () => {
+test('display.compact must be a boolean', () => {
     const card = new HeatmapCard();
-    for (const legend_compact of [true, false]) {
-        assert.doesNotThrow(() => card.setConfig({ entity: 'sensor.a', display: { legend_compact } }));
+    for (const compact of [true, false]) {
+        assert.doesNotThrow(() => card.setConfig({ entity: 'sensor.a', display: { compact } }));
     }
-    // Harmless with the legend hidden: the editor keeps the key while it is.
-    assert.doesNotThrow(() => card.setConfig({ entity: 'sensor.a', display: { legend: false, legend_compact: true } }));
-    for (const legend_compact of ['yes', 1, null]) {
-        assert.throws(() => card.setConfig({ entity: 'sensor.a', display: { legend_compact } }),
-            /`display.legend_compact` must be a boolean/, String(legend_compact));
+    // Still meaningful with the legend hidden: it compacts the navigation row.
+    assert.doesNotThrow(() => card.setConfig({ entity: 'sensor.a', display: { legend: false, compact: true } }));
+    for (const compact of ['yes', 1, null]) {
+        assert.throws(() => card.setConfig({ entity: 'sensor.a', display: { compact } }),
+            /`display.compact` must be a boolean/, String(compact));
     }
 });
 
-test('legend_position and legend_is_compact read the config', () => {
+test('the beta key display.legend_compact names its replacement', () => {
+    const card = new HeatmapCard();
+    for (const legend_compact of [true, false]) {
+        assert.throws(() => card.setConfig({ entity: 'sensor.a', display: { legend_compact } }),
+            /`display.legend_compact` is now `display.compact`/, String(legend_compact));
+    }
+});
+
+test('legend_position and is_compact read the config', () => {
     const card = new HeatmapCard();
     const cases = [[undefined, 'bottom'], [true, 'bottom'], ['bottom', 'bottom'], ['right', 'right'], [false, null]];
     for (const [legend, expected] of cases) {
         card.setConfig({ entity: 'sensor.a', display: legend === undefined ? {} : { legend } });
         assert.equal(card.legend_position(), expected, String(legend));
-        assert.equal(card.legend_is_compact(), false);
+        assert.equal(card.is_compact(), false);
     }
-    card.setConfig({ entity: 'sensor.a', display: { legend_compact: true } });
-    assert.equal(card.legend_is_compact(), true);
+    card.setConfig({ entity: 'sensor.a', display: { compact: true } });
+    assert.equal(card.is_compact(), true);
     card.setConfig({ entity: 'sensor.a' });
     assert.equal(card.legend_position(), 'bottom', 'no display object at all');
 });
@@ -145,13 +153,45 @@ test('the original legend keeps its rotated captions and shadows', async () => {
 });
 
 test('display.legend false draws no legend in either position', async () => {
-    const card = await loadedCard({ legend: false, legend_compact: true });
+    const card = await loadedCard({ legend: false, compact: true });
     assert.equal(card.render_legend(), undefined);
     assert.doesNotMatch(markup(card.render()), /legend-|hm-with-side-legend/);
 });
 
+test('compact also compacts the navigation row, with or without a legend', async () => {
+    assert.match(markup((await loadedCard()).render_navigation()), /<div class="nav-controls">/);
+    for (const display of [{ compact: true }, { legend: false, compact: true }]) {
+        const card = await loadedCard(display);
+        assert.match(markup(card.render_navigation()), /<div class="nav-controls compact">/, JSON.stringify(display));
+    }
+});
+
+test('navigation buttons are filled, 24px tall, and 18px when compact', () => {
+    const css = HeatmapCard.styles.strings.join('');
+    // The body of the rule whose whole selector list is `selector` (not one of a group).
+    const rule = (selector) => {
+        const head = `${selector} {`;
+        for (let at = css.indexOf(head); at >= 0; at = css.indexOf(head, at + 1)) {
+            const before = css.slice(0, at);
+            if (/\n[ \t]*$/.test(before) && !/,\s*$/.test(before)) { return css.slice(at, css.indexOf('}', at)); }
+        }
+        assert.fail(`no rule for ${selector}`);
+    };
+    const button = rule('.nav-btn');
+    assert.match(button, /background: var\(--secondary-background-color\)/);
+    assert.match(button, /color: var\(--primary-text-color\)/);
+    assert.match(button, /min-width: 24px/);
+    assert.match(button, /height: 24px/);
+    // Compact: 18px tall with the range text left at its normal size (#23 feedback:
+    // text height exactly looked squashed on ha-test).
+    const compact = rule('.nav-controls.compact .nav-btn');
+    assert.match(compact, /height: 18px/);
+    assert.match(compact, /border: 0/);
+    assert.doesNotMatch(css, /\.nav-controls\.compact \.nav-range/);
+});
+
 test('the compact bottom legend is flat, under the cells, and thinned to the grid width', async () => {
-    const card = await loadedCard({ legend_compact: true });
+    const card = await loadedCard({ compact: true });
     card.meta.scale.unit = 'W';
     const full = markup(card.render());
     assert.match(full, /<\/table>[\s\S]*class="legend-flat"/);
@@ -201,7 +241,7 @@ test('the right legend runs high at the top, below the header row', async () => 
 });
 
 test('the compact right legend is narrower and fits more captions', async () => {
-    const card = await loadedCard({ legend: 'right', legend_compact: true });
+    const card = await loadedCard({ legend: 'right', compact: true });
     card.grid_height = 80;
     card.grid_header_height = 20;
     const text = markup(card.render_legend());
@@ -303,18 +343,22 @@ test('the Legend select stores hidden as false, right as right, and drops the de
     assert.equal(none.dispatched_events.length, 1, 'one config-changed per choice');
 });
 
-test('the Compact legend switch is named, hidden with the legend, and writes its key', async () => {
-    const hidden = await editorFor({ legend: false });
-    assert.doesNotMatch(markup(hidden.render()), /Compact legend/);
+test('the Compact switch is named, hidden only with legend and navigation both off, and writes its key', async () => {
+    const name = 'Compact legend and navigation';
+    const neither = await editorFor({ legend: false, navigation: false });
+    assert.doesNotMatch(markup(neither.render()), /Compact legend/);
+    // Either part on is enough: the switch compacts the navigation row too.
+    assert.match(markup((await editorFor({ legend: false })).render()), /<label>Compact legend and navigation<\/label>/);
+    assert.match(markup((await editorFor({ navigation: false })).render()), /<label>Compact legend and navigation<\/label>/);
 
     const editor = await editorFor({ legend: 'right' });
     const text = markup(editor.render());
-    assert.match(text, /<label>Compact legend<\/label>\s*<ha-switch\s*aria-label="Compact legend"/);
-    assert.match(text, /<span class="visually-hidden">Compact legend<\/span><\/ha-switch>/);
-    const [toggle] = handlers(editor.render()).filter((fn) => /legend_compact = e\.target\.checked/.test(String(fn)));
+    assert.match(text, new RegExp(`<label>${name}</label>\\s*<ha-switch\\s*aria-label="${name}"`));
+    assert.match(text, new RegExp(`<span class="visually-hidden">${name}</span></ha-switch>`));
+    const [toggle] = handlers(editor.render()).filter((fn) => /compact = e\.target\.checked/.test(String(fn)));
     toggle({ target: { checked: true } });
-    assert.deepEqual(plain(editor.dispatched_events.at(-1).detail.config.display), { legend: 'right', legend_compact: true });
+    assert.deepEqual(plain(editor.dispatched_events.at(-1).detail.config.display), { legend: 'right', compact: true });
 
-    const checked = await editorFor({ legend_compact: true });
-    assert.match(markup(checked.render()), /aria-label="Compact legend"\s*\.checked=true/);
+    const checked = await editorFor({ compact: true });
+    assert.match(markup(checked.render()), new RegExp(`aria-label="${name}"\\s*\\.checked=true`));
 });

@@ -266,11 +266,11 @@ days: 14
 display:
   height: 150
   legend: right
-  legend_compact: true
+  compact: true
   title: below
 ```
 
-`legend: right` puts the legend beside the grid, as tall as the cells, with the highest value at the top. It saves height on a short card; the grid gives up the width the legend needs. `legend_compact: true` draws a thinner bar with small horizontal labels, below the grid or beside it, and leaves out labels that would overlap; the labels at both ends of the scale are always shown. In the visual editor both are under **Card elements**.
+`legend: right` puts the legend beside the grid, as tall as the cells, with the highest value at the top. It saves height on a short card; the grid gives up the width the legend needs. `compact: true` draws a thinner bar with small horizontal labels, below the grid or beside it, and leaves out labels that would overlap; the labels at both ends of the scale are always shown. It also shrinks the history navigation buttons from 24px to 18px, even with the legend hidden. In the visual editor both are under **Card elements** (the switch is **Compact legend and navigation**).
 
 `title: below` (under `display`) replaces the large card header with the title in small text, centred under the grid at the bottom of the card. The text is the card's `title`, or the entity's friendly name when none is set, so it can also name a two-entity card. In the visual editor it is the **Title position** choice under the title box.
 
@@ -325,7 +325,7 @@ once you return to the present. Paging is reset whenever the card's configuratio
 How far back you can go depends on how much history your recorder has kept. Past the end of
 your retained data the card simply shows no data rather than erroring.
 
-Hide the controls with `display.navigation: false`.
+Hide the controls with `display.navigation: false`, or make them smaller with `display.compact: true`.
 
 ---
 
@@ -365,12 +365,12 @@ Hide the controls with `display.navigation: false`.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
+| `display.compact` | boolean | `false` | Thin legend with small flat tick labels, in either position; labels that would overlap are left out. Also shrinks the navigation buttons to 18px |
 | `display.decimals` | number | Auto | Fixed decimal places (0-10) for cell labels and legend tick labels |
 | `display.height` | number | Auto | Fixed height in pixels for the grid; cells and date labels adapt to fit |
 | `display.hide_zero` | boolean | `false` | When labels are on, omit the label if the value displays as 0 |
 | `display.labels` | boolean | `false` | Show numeric values inside each cell (opt-in) |
 | `display.legend` | boolean or string | `true` | Where the color scale legend goes: `bottom` (or `true`), `right`, or `false` to hide it |
-| `display.legend_compact` | boolean | `false` | Thin legend with small flat tick labels, in either position; labels that would overlap are left out |
 | `display.navigation` | boolean | `true` | Show the history navigation controls above the grid |
 | `display.time_labels` | number | Auto | Label every Nth slot (1-24) on the time axis (every Nth hour with `minute_rows: day`); omit to let the card choose |
 | `display.title` | string | `header` | `below` shows the title as small centred text at the bottom of the card instead of the card header; `title: null` still hides it |

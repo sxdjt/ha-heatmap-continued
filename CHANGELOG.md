@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- `display.legend_compact` from 2026.11.29-beta.1 is renamed `display.compact`, since it now compacts more than the legend. The old key gives a config error naming the new one.
+- History navigation controls are shorter and easier to see: the buttons are 24px instead of 30px with a filled background in the theme's secondary background color, and the gap under the row is halved (#23). The row now takes about 28px instead of 38px.
+- `display.compact: true` also shrinks the navigation buttons to 18px (the row takes about 24px), with or without a legend (#23). The visual editor's switch is now "Compact legend and navigation", shown unless both the legend and the navigation are hidden.
+
 ## [2026.11.29-beta.1] - 2026-11-29 (pre-release)
 
 Compact dashboard options: the legend beside the grid, a compact legend, and a small title below the grid.

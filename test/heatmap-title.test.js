@@ -80,7 +80,7 @@ test('below shows a configured title, and title: null hides it in either positio
 });
 
 test('with the legend on the right, the title sits in the grid column below the status', async () => {
-    const card = await loadedCard({ display: { title: 'below', legend: 'right', legend_compact: true } });
+    const card = await loadedCard({ display: { title: 'below', legend: 'right', compact: true } });
     card.grid_status = 'Nothing yet';
     const text = markup(card.render());
     assert.match(text,
@@ -88,7 +88,7 @@ test('with the legend on the right, the title sits in the grid column below the 
 });
 
 test('the bottom layout keeps grid, status, legend and title in that order', async () => {
-    const card = await loadedCard({ display: { title: 'below', legend_compact: true } });
+    const card = await loadedCard({ display: { title: 'below', compact: true } });
     card.grid_status = 'Nothing yet';
     const text = markup(card.render());
     const at = (pattern) => text.search(pattern);
