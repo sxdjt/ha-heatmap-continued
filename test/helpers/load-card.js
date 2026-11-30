@@ -40,6 +40,13 @@ function loadCard(options = {}) {
         BaseLitElement.prototype.css = __tag;
         BaseLitElement.prototype.connectedCallback = function () {};
         BaseLitElement.prototype.disconnectedCallback = function () {};
+        // Host attributes set by the card (fill mode), readable as element.host_attributes.
+        BaseLitElement.prototype.toggleAttribute = function (name, force) {
+            const attributes = (this.host_attributes = this.host_attributes || new Set());
+            const on = (force === undefined) ? !attributes.has(name) : Boolean(force);
+            if (on) { attributes.add(name); } else { attributes.delete(name); }
+            return on;
+        };
         // Records listeners so editor tests can fire value-changed at the root.
         BaseLitElement.prototype.createRenderRoot = function () {
             const listeners = {};
@@ -80,6 +87,9 @@ function loadCard(options = {}) {
             SCALE_ALIASES,
             label_stride,
             align_stride,
+            fixed_section_rows,
+            MIN_CELL_PX,
+            FILL_TOLERANCE_PX,
             thin_ticks,
             LEGEND_LABEL_GAP_PX,
             local_hour_start,

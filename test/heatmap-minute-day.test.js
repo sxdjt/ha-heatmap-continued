@@ -158,9 +158,11 @@ test('horizontal day rows thin the time axis to round clock times', () => {
 
 test('horizontal day rows default to a compact fixed height', () => {
     const card = dayRowCard({ orientation: 'horizontal' }, { grid: [{ vals: new Array(288).fill(0) }] });
-    assert.equal(card.grid_height_px(), 576);
+    // 4px rows, the size they were drawn at when the cells still had 1px padding
+    // above and below a 2px cell.
+    assert.equal(card.grid_height_px(), 1152);
     assert.equal(card.grid_css_class(), 'horizontal fixed-height');
-    assert.equal(card.grid_style(), '--hm-cell-height: 2px;');
+    assert.equal(card.grid_style(), '--hm-cell-height: 4px;');
     // display.height still wins.
     const tall = dayRowCard({ orientation: 'horizontal', display: { height: 900 } });
     assert.equal(tall.grid_height_px(), 900);
@@ -267,5 +269,5 @@ test('day-row sizing counts days vertically and the compact height horizontally'
     assert.equal(vertical(30).getCardSize(), hourly.getCardSize());
 
     const horizontal = dayRowCard({ days: 7, orientation: 'horizontal' });
-    assert.equal(horizontal.getCardSize(), 1 + Math.ceil(576 / 50));
+    assert.equal(horizontal.getCardSize(), 1 + Math.ceil(1152 / 50));
 });

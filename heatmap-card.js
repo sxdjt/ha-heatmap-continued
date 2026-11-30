@@ -1004,8 +1004,20 @@ const DAY_ROW_LABEL_MINUTES = [5, 10, 15, 30, 60, 120, 180, 240, 360, 720, 1440]
     Default cell height for day rows in horizontal layout, where the time axis runs down
     the side and a day has up to 288 rows. At the natural row height that is around 4000px
     of card, so unless display.height says otherwise each row is drawn this tall.
+
+    4, not 2: rows used to be 2px of cell plus the browser's 1px td padding above and
+    below. Fixed-height rows no longer have that padding (so display.height is the
+    grid's real height), and 4 keeps these cards the size they have always been.
 */
-const MINUTE_DAY_ROW_PX = 2;
+const MINUTE_DAY_ROW_PX = 4;
+
+// Smallest cell height a fixed-height grid is drawn with. A shorter row would collapse
+// to nothing and hide the data, so a grid with more rows than pixels overflows instead.
+const MIN_CELL_PX = 1;
+
+// Fill mode stops adjusting once the grid is within this distance of filling the card.
+// Without it, sub-pixel rounding in table layout could keep it re-rendering.
+const FILL_TOLERANCE_PX = 0.5;
 
 // Default spacing of time-axis labels in vertical layout, preserved from the original
 // hardcoded 24-column header (labels at 00, 04, 08, 12, 16, 20 plus the final hour).
@@ -1121,6 +1133,17 @@ function circular_mean_degrees(angles) {
     const cos = angles.reduce((sum, a) => sum + Math.cos(a * rad), 0);
     const degrees = Math.round((Math.atan2(sin, cos) / rad) * 1e6) / 1e6;
     return (degrees + 360) % 360;
+}
+
+/*
+    The number of sections-view grid rows the user gave the card, or undefined for
+    automatic height. Set in the Layout tab, which writes grid_options.rows; before
+    HA 2024.11 it wrote layout_options.grid_rows, which HA still honours. getGridOptions()
+    asks for 'auto', so a number here can only have come from the user.
+*/
+function fixed_section_rows(config) {
+    const rows = config?.grid_options?.rows ?? config?.layout_options?.grid_rows;
+    return (Number.isFinite(rows) && rows > 0) ? rows : undefined;
 }
 
 function label_stride(label_count, available_px, min_px_per_label) {
@@ -1816,6 +1839,11 @@ class HeatmapCard extends LitElement {
             // Height of the grid's header row (the time or date labels), measured with
             // the grid. A side legend starts below it, beside the first row of cells.
             grid_header_height: 0,
+            // Set by Home Assistant: 'grid' in a sections view. Fill mode needs it.
+            layout: { attribute: false },
+            // Fill mode only (fills_section()): the grid height that makes the card
+            // exactly fill its section slot, measured by update_fill().
+            fill_grid_px: { attribute: false },
             // Days the visible window is shifted into the past. 0 is the present;
             // negative values page backwards a whole page at a time.
             view_offset: 0
@@ -2008,6 +2036,18 @@ class HeatmapCard extends LitElement {
     }
 
     /*
+        Measured height of the grid's rows: the table less its header row. Label spacing
+        is worked out against this, not the whole table; in a short grid the header is a
+        large share of the table, and counting it fitted in labels that then overlapped.
+        0 until the ResizeObserver has measured the grid (grid_header_height is undefined
+        until then too: property declarations are not defaults).
+    */
+    grid_body_height() {
+        if (!(this.grid_height > 0)) { return 0; }
+        return Math.max(0, this.grid_height - (this.grid_header_height ?? 0));
+    }
+
+    /*
         True when per-cell labels of `label_chars` characters would still be readable in the current layout.
 
         Uses the ResizeObserver-maintained grid_width / grid_height (same source as column_label_stride) so we do not force layout on every cell. When the grid has not been measured yet (width/height still 0), return true so the first paint is not missing labels that would appear a moment later.
@@ -2030,7 +2070,7 @@ class HeatmapCard extends LitElement {
 
         const usable_width = this.grid_width - ROW_TITLE_WIDTH_PX;
         const cell_w = usable_width / Math.max(columns, 1);
-        const cell_h = this.grid_height / Math.max(rows, 1);
+        const cell_h = this.grid_body_height() / Math.max(rows, 1);
 
         const needed_width = (label_chars * LABEL_CHAR_WIDTH_PX) + LABEL_SIDE_PADDING_PX;
         return cell_w >= needed_width && cell_h >= MIN_LABEL_CELL_HEIGHT_PX;
@@ -2252,7 +2292,7 @@ class HeatmapCard extends LitElement {
         const configured = this.config.display?.time_labels;
         if (Number.isInteger(configured) && configured >= 1) { return configured; }
         if (this.config.orientation === 'horizontal') {
-            return label_stride(slot_count, this.grid_height, MIN_STACKED_LABEL_PX);
+            return label_stride(slot_count, this.grid_body_height(), MIN_STACKED_LABEL_PX);
         }
         if (this.is_minute_mode()) {
             return Math.max(1, Math.round(DEFAULT_MINUTE_LABEL_INTERVAL / this.minute_interval()));
@@ -2280,7 +2320,7 @@ class HeatmapCard extends LitElement {
         const allowed = DAY_ROW_LABEL_MINUTES
             .filter((minutes) => minutes % this.minute_interval() === 0)
             .map((minutes) => minutes / this.minute_interval());
-        return align_stride(label_stride(slot_count, this.grid_height, MIN_STACKED_LABEL_PX), allowed);
+        return align_stride(label_stride(slot_count, this.grid_body_height(), MIN_STACKED_LABEL_PX), allowed);
     }
 
     /*
@@ -2410,7 +2450,7 @@ class HeatmapCard extends LitElement {
         if (this.config.orientation === 'horizontal') {
             return this.time_label_stride(this.slot_count());
         }
-        const stride = label_stride(this.grid.length, this.grid_height, MIN_STACKED_LABEL_PX);
+        const stride = label_stride(this.grid.length, this.grid_body_height(), MIN_STACKED_LABEL_PX);
         // Minute mode rows are hours; keep the labelled hours evenly spaced through the
         // day. See vertical_row_title().
         return this.is_minute_hour_rows() ? align_stride(stride, HOUR_ROW_STRIDES) : stride;
@@ -2440,11 +2480,18 @@ class HeatmapCard extends LitElement {
     /*
         The fixed grid height in px, or undefined to let rows take their natural height.
 
+        In fill mode, the measured height that fills the section slot; it wins over
+        display.height because the user sized the card in the Layout tab. Until the
+        first measurement, the rules below apply.
+
         display.height when configured. Otherwise minute-mode day rows in horizontal layout
         get MINUTE_DAY_ROW_PX per time slot: with up to 288 slots down the side, natural
         height would make the card several thousand pixels tall.
     */
     grid_height_px() {
+        if (this.fills_section() && Number.isFinite(this.fill_grid_px)) {
+            return this.fill_grid_px;
+        }
         const height = this.config.display?.height;
         if (Number.isFinite(height)) { return height; }
         if (this.is_minute_day_rows() && this.config.orientation === 'horizontal') {
@@ -2454,20 +2501,69 @@ class HeatmapCard extends LitElement {
     }
 
     /*
-        Inline style for the grid table. When display.height is configured, the available
-        height is divided evenly between rows and published as a custom property that the
+        Inline style for the grid table. When a height is set (grid_height_px()), it is
+        divided evenly between rows and published as a custom property that the
         `fixed-height` CSS rules consume.
+
+        Not rounded to whole pixels: rounding down made the grid shorter than asked by up
+        to a pixel per row (24px with 24 rows), so the card could only be resized in big
+        steps. The `fixed-height` rules remove the cells' vertical padding, so the rows
+        add up to exactly the height asked for. Three decimals is far below a device pixel.
     */
     grid_style() {
         const height = this.grid_height_px();
         if (!Number.isFinite(height)) { return ''; }
-        const rows = (this.config.orientation === 'horizontal')
+        const rows = this.grid_row_count();
+        if (rows < 1) { return ''; }
+        const row_px = Math.max(MIN_CELL_PX, height / rows);
+        return `--hm-cell-height: ${Number(row_px.toFixed(3))}px;`;
+    }
+
+    // Table body rows: time slots in horizontal layout, grid entries in vertical layout.
+    grid_row_count() {
+        return (this.config.orientation === 'horizontal')
             ? this.slot_count()
             : this.grid.length;
-        if (rows < 1) { return ''; }
-        // 1px floor: a sub-pixel row would collapse to nothing and hide the data.
-        const row_px = Math.max(1, Math.floor(height / rows));
-        return `--hm-cell-height: ${row_px}px;`;
+    }
+
+    /*
+        Fill mode: the card fills a section slot of fixed height (#23). On when the user
+        has given the card a number of rows in the Layout tab and Home Assistant is laying
+        it out in a sections view. Otherwise the slot follows the card's own height
+        (getGridOptions() asks for 'auto'), as it has since #19.
+    */
+    fills_section() {
+        return (this.layout === 'grid') && (this.config?.section_rows !== undefined);
+    }
+
+    /*
+        Fill mode measurement, from the ResizeObserver set up in observe_grid(). The card
+        is stretched to the slot by CSS (:host([fill])); this works out how much taller or
+        shorter the grid must be for the card's content to end exactly at the bottom of
+        the card, and stores that as fill_grid_px, which grid_height_px() returns.
+
+        Everything other than the grid (title, navigation, header row, legend, title
+        below) keeps its own height, so the change in grid height is the space left over
+        at the bottom: the card's inner bottom edge less the content's bottom edge
+        (negative when the content overflows). One step normally lands on it; the
+        observer runs again after the re-render, and the tolerance stops it there.
+
+        A slot too short for one pixel per row leaves the grid at that minimum and the
+        card overflows its slot; nothing is clipped, so tooltips are never cut off.
+        Without a definite slot height (if HA ever stops providing one) the card is as
+        tall as its content, the leftover space is zero, and the grid keeps its height.
+    */
+    update_fill(grid, card, content) {
+        if (!this.fills_section()) { return; }
+        const body = grid.tBodies?.[0];
+        const rows = this.grid_row_count();
+        if (!card || !content || !body || rows < 1) { return; }
+        const inner_bottom = card.getBoundingClientRect().top + card.clientTop + card.clientHeight;
+        const leftover = inner_bottom - content.getBoundingClientRect().bottom;
+        const target = Math.max(rows * MIN_CELL_PX, body.getBoundingClientRect().height + leftover);
+        if (Number.isFinite(this.fill_grid_px) &&
+            Math.abs(target - this.fill_grid_px) < FILL_TOLERANCE_PX) { return; }
+        this.fill_grid_px = target;
     }
 
     /*
@@ -3041,9 +3137,20 @@ class HeatmapCard extends LitElement {
         active.setAttribute('aria-label', `${meta}: ${value}`);
     }
 
+    /*
+        The `fill` host attribute switches on the CSS that stretches the card to its
+        section slot (fill mode; see fills_section()).
+    */
+    willUpdate(changed) {
+        super.willUpdate?.(changed);
+        this.toggleAttribute('fill', this.fills_section());
+    }
+
     updated(changed) {
         super.updated?.(changed);
         this.sync_cell_tabindex();
+        // Disconnected: the observer was stopped and connectedCallback() restarts it.
+        if (this.isConnected !== false) { this.observe_grid(); }
     }
 
     /*
@@ -3096,28 +3203,55 @@ class HeatmapCard extends LitElement {
     }
 
     /*
-        Attach the grid ResizeObserver; see firstUpdated(). Also called on reconnect.
+        Attach the ResizeObserver; see firstUpdated(). Also called on reconnect and after
+        every update, because Lit replaces the elements when the template changes (the
+        grid appears once an entity that was missing turns up; moving the legend between
+        the bottom and the side builds a new table). It re-attaches only when the grid,
+        card or content element is a different one from those it is watching.
+
+        Watches the grid for label thinning and the side legend, and the card and its
+        content for fill mode (update_fill()): the slot can change size without the grid
+        doing so, and so can the content (a status line appearing, a title wrapping).
     */
     observe_grid() {
         if (typeof ResizeObserver === 'undefined') { return; }
-        const grid = this.renderRoot?.querySelector('#grid');
+        const root = this.renderRoot;
+        const grid = root?.querySelector('#grid');
         if (!grid) { return; }
+        const card = root.querySelector('#card');
+        const content = root.querySelector('.card-content');
+        const watched = this._observed;
+        if (this._grid_observer && watched &&
+            watched.grid === grid && watched.card === card && watched.content === content) {
+            return;
+        }
+        this._grid_observer?.disconnect();
+        this._observed = { grid, card, content };
         this._grid_observer = new ResizeObserver((entries) => {
-            const box = entries[0]?.contentRect;
-            if (!box) { return; }
-            // Read after layout, so this costs no extra layout pass. Only a side legend
-            // uses it (render_legend_side()), but it changes with the table's own size.
-            const header = grid.tHead?.getBoundingClientRect().height ?? 0;
-            // Only react to whole-pixel changes. Writing these properties re-renders, and
-            // a re-render can nudge the box by a fraction, which would otherwise loop.
-            if (Math.abs(box.width - this.grid_width) < 1 &&
-                Math.abs(box.height - this.grid_height) < 1 &&
-                Math.abs(header - this.grid_header_height) < 1) { return; }
-            this.grid_width = box.width;
-            this.grid_height = box.height;
-            this.grid_header_height = header;
+            const box = entries.find((entry) => entry.target === grid)?.contentRect;
+            if (box) { this.record_grid_size(grid, box); }
+            this.update_fill(grid, card, content);
         });
-        this._grid_observer.observe(grid);
+        for (const element of new Set([grid, card, content])) {
+            if (element) { this._grid_observer.observe(element); }
+        }
+    }
+
+    /*
+        Stores the grid's measured size (`box` is its ResizeObserver content rect).
+    */
+    record_grid_size(grid, box) {
+        // Read after layout, so this costs no extra layout pass. Only a side legend
+        // uses it (render_legend_side()), but it changes with the table's own size.
+        const header = grid.tHead?.getBoundingClientRect().height ?? 0;
+        // Only react to whole-pixel changes. Writing these properties re-renders, and
+        // a re-render can nudge the box by a fraction, which would otherwise loop.
+        if (Math.abs(box.width - this.grid_width) < 1 &&
+            Math.abs(box.height - this.grid_height) < 1 &&
+            Math.abs(header - this.grid_header_height) < 1) { return; }
+        this.grid_width = box.width;
+        this.grid_height = box.height;
+        this.grid_header_height = header;
     }
 
     /*
@@ -3130,6 +3264,7 @@ class HeatmapCard extends LitElement {
         document.removeEventListener('keydown', this._dismiss_on_escape);
         this._grid_observer?.disconnect();
         this._grid_observer = undefined;
+        this._observed = undefined;
         super.disconnectedCallback();
     }
 
@@ -4250,7 +4385,9 @@ class HeatmapCard extends LitElement {
             'smoothing': (config.smoothing ?? false),
             'scale': config.scale,
             'data': (config.data ?? {}),
-            'display': (config.display ?? {})
+            'display': (config.display ?? {}),
+            // Rows given in the Layout tab, or undefined; see fills_section().
+            'section_rows': fixed_section_rows(config)
         };
         if (this.config.data.max !== undefined &&
             (this.config.data.max !== 'auto' &&
@@ -4290,6 +4427,11 @@ class HeatmapCard extends LitElement {
         ways with the title, range and legend - a gap below some cards, the legend running
         into the next card on others. The grid's height is already configurable with
         display.height, so nothing is lost by giving up the row handle.
+
+        Rows the user sets in the Layout tab still override 'auto'; the card then fills
+        that height exactly (fill mode, #23). That is not the #19 estimate coming back:
+        the slot is the user's choice and the grid adapts to it, rather than the card
+        guessing a slot for its content.
 
         Horizontal layout is meant for full-width sections and needs the width to spread
         its columns over, so it asks for more of the section by default and refuses to be
@@ -4339,6 +4481,21 @@ class HeatmapCard extends LitElement {
     }
 
     static styles = css`
+            /*
+                Fill mode (fills_section()): the card takes the height of its section
+                slot, which is fixed when the user sets rows in the Layout tab. The grid
+                is then sized to the space left (update_fill()). No overflow clipping:
+                it would cut off tooltips near the card's edges.
+            */
+            :host([fill]) {
+                display: block;
+                height: 100%;
+            }
+            :host([fill]) ha-card {
+                height: 100%;
+                box-sizing: border-box;
+            }
+
             /* Heatmap table */
             table {
                 border: none;
@@ -4440,6 +4597,16 @@ class HeatmapCard extends LitElement {
             table.fixed-height .hm-box {
                 position: relative;
                 height: var(--hm-cell-height);
+            }
+            /*
+                The browser's default 1px td padding is inside the cell colour, so it
+                makes no visible gap, but it added 2px to every row: a 24-row grid set to
+                48px was drawn 96px tall. Without it the rows add up to the height asked
+                for. Body cells only, so the header row keeps its spacing.
+            */
+            table.fixed-height tbody td {
+                padding-top: 0;
+                padding-bottom: 0;
             }
             table.fixed-height .hm-row-title {
                 position: relative;
@@ -6042,6 +6209,9 @@ class HeatmapCardEditor extends LitElement {
                         .hass=${this.myhass}
                         .required=${false}
                         .label=${"Grid height (px, blank for automatic)"}
+                        .helper=${(fixed_section_rows(this._config) !== undefined)
+                            ? "Not used while the card has a set number of rows in the Layout tab: it fills that height instead."
+                            : undefined}
                         .value=${this._config.display?.height ?? ''}
                         .selector=${{number: {min: MIN_GRID_HEIGHT_PX, max: MAX_GRID_HEIGHT_PX, mode: 'box', step: 10}}}
                         .configValue=${"display.height"}

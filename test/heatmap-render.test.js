@@ -289,14 +289,17 @@ test('the ResizeObserver records whole-pixel size changes only', async () => {
         const { card } = await loadedCard();
         card.grid_width = 0;
         card.grid_height = 0;
-        withRoot(card, [1]);
+        const root = withRoot(card, [1]);
         card.firstUpdated();
-        callback([{ contentRect: { width: 300, height: 120 } }]);
+        callback([{ target: root.grid, contentRect: { width: 300, height: 120 } }]);
         assert.deepEqual([card.grid_width, card.grid_height], [300, 120]);
-        callback([{ contentRect: { width: 300.4, height: 120.2 } }]);
+        callback([{ target: root.grid, contentRect: { width: 300.4, height: 120.2 } }]);
         assert.deepEqual([card.grid_width, card.grid_height], [300, 120]);
         callback([]);
         assert.equal(card.grid_width, 300);
+        // Only the card or its content resized: the grid's recorded size stands.
+        callback([{ target: root.card, contentRect: { width: 500, height: 400 } }]);
+        assert.deepEqual([card.grid_width, card.grid_height], [300, 120]);
 
         Object.defineProperty(card, 'renderRoot', { value: { querySelector: () => null }, configurable: true });
         card._grid_observer = undefined;

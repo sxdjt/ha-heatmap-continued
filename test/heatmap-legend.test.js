@@ -274,16 +274,16 @@ test('the ResizeObserver also records the header row height', async () => {
         let header = 18;
         root.grid.tHead = { getBoundingClientRect: () => ({ height: header }) };
         card.firstUpdated();
-        callback([{ contentRect: { width: 300, height: 120 } }]);
+        callback([{ target: root.grid, contentRect: { width: 300, height: 120 } }]);
         assert.deepEqual([card.grid_width, card.grid_height, card.grid_header_height], [300, 120, 18]);
         header = 30;
-        callback([{ contentRect: { width: 300, height: 120 } }]);
+        callback([{ target: root.grid, contentRect: { width: 300, height: 120 } }]);
         assert.equal(card.grid_header_height, 30, 'a header change alone is picked up');
         header = 30.4;
-        callback([{ contentRect: { width: 300, height: 120 } }]);
+        callback([{ target: root.grid, contentRect: { width: 300, height: 120 } }]);
         assert.equal(card.grid_header_height, 30, 'sub-pixel changes are ignored');
         delete root.grid.tHead;
-        callback([{ contentRect: { width: 300, height: 120 } }]);
+        callback([{ target: root.grid, contentRect: { width: 300, height: 120 } }]);
         assert.equal(card.grid_header_height, 0, 'no header row');
     } finally {
         delete vm_global.ResizeObserver;

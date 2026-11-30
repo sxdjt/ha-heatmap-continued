@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+The card can fill the height it is given in a sections view, and `display.height` is now exact.
+
+### Added
+- The card fills the height of its slot when it has a set number of rows in a sections view (#23, reported by @gcoan). Set rows in the card's Layout tab (`grid_options.rows` in YAML) and the card is exactly that tall, so it lines up with the cards beside it: the title, navigation, legend and labels keep their size and the grid takes the rest. Before, the rows were ignored: the card kept its own height and left a gap or ran into the card below. Without set rows the card still takes the height of its content (#19). While rows are set, `display.height` is not used; the visual editor says so under the Grid height box.
+
+### Changed
+- `display.height` is now the exact height of the grid's rows. Each row used to be drawn 2px taller than its share (the browser's default cell padding), and the share was rounded down to whole pixels, so a 24-row grid set to 47 came out 72px tall and one set to 48 came out 96px: nothing in between could be reached. **A card that sets `display.height` will be shorter than before**, by about 2px per row; raise the value to get the old size back. Horizontal `minute_rows: day` cards without `display.height` keep their size (4px rows; the README said 2px).
+
+### Fixed
+- Axis labels overlapped in short grids. The spacing was worked out against the whole table, header row included, which in a short grid made room for more labels than fit.
+- After the grid was rebuilt (the legend moved between the bottom and the side in the editor preview, or an entity that was missing turned up), the card went on measuring the old grid, so axis labels and a side legend stopped adapting to its size.
+
 ## [2026.11.30-beta.1] - 2026-11-30 (pre-release)
 
 Shorter, filled history navigation buttons, and a compact navigation row.

@@ -32,7 +32,7 @@ In discussions on my other heatmaps cards, many people have commented that [kand
 - **Min/max override** - lock the color range to fixed values for consistent comparisons
 - **Cell detail popup** - click any cell for its time window and value; click elsewhere or press Escape to dismiss
 - **Horizontal layout** - carpet-plot orientation with dates across the card, so a year of history fits a full-width section
-- **Adjustable height** - pin the grid to a fixed height and let cells and date labels adapt
+- **Adjustable height** - pin the grid to a fixed height and let cells and date labels adapt, or set the card's rows in a sections view and it fills them exactly
 - **History browser** - page back through history a screen at a time with the arrow controls
 - **Adjustable time axis** - group hours into larger buckets and control how often the axis is labelled
 - **Sensors without a `state_class`** - falls back to raw history for the days the recorder still keeps (beta)
@@ -237,7 +237,7 @@ empty.
 
 In this layout `display.time_labels` counts hours rather than cells. In horizontal layout
 the times of day run down the side, and unless `display.height` is set each row is drawn
-2px tall so the card stays a sensible height. Around daylight saving changes cells follow
+4px tall so the card stays a sensible height. Around daylight saving changes cells follow
 the clock, as hourly mode does: the hour skipped in spring is blank, and the hour repeated
 in autumn shares its cells (energy deltas are added together, so the day's total is
 right).
@@ -273,6 +273,38 @@ display:
 `legend: right` puts the legend beside the grid, as tall as the cells, with the highest value at the top. It saves height on a short card; the grid gives up the width the legend needs. `compact: true` draws a thinner bar with small horizontal labels, below the grid or beside it, and leaves out labels that would overlap; the labels at both ends of the scale are always shown. It also shrinks the history navigation buttons from 24px to 18px, even with the legend hidden. In the visual editor both are under **Card elements** (the switch is **Compact legend and navigation**).
 
 `title: below` (under `display`) replaces the large card header with the title in small text, centred under the grid at the bottom of the card. The text is the card's `title`, or the entity's friendly name when none is set, so it can also name a two-entity card. In the visual editor it is the **Title position** choice under the title box.
+
+### Card Height
+
+By default the card is as tall as its content. To line it up with the cards beside it in a
+sections view, give it a number of rows in the card's **Layout** tab. The card then fills
+exactly that height: the title, navigation, legend and labels keep their size and the grid
+takes the rest. In YAML that is `grid_options`:
+
+```yaml
+type: custom:heatmap-card
+entity: sensor.outdoor_temperature
+orientation: horizontal
+days: 7
+grid_options:
+  columns: 12
+  rows: 3
+display:
+  legend: right
+  compact: true
+  title: below
+```
+
+While rows are set, `display.height` is not used. Rows are never drawn less than 1px
+tall, so a grid with more rows than the space has pixels (a year of days in two rows, say)
+runs past the bottom of the card. Give it more rows, fewer `days`, or a larger
+`time_interval`.
+
+Without set rows (and in the masonry view), `display.height` sets the height of the grid's
+rows in pixels, exactly: `display.height: 48` draws 48px of rows. Versions up to
+2026.11.30-beta.1 drew each row 2px taller than its share (a 24-row grid set to 48 came
+out 96px tall) and could only change size in steps of one pixel per row, so a card that
+used `display.height` before is now shorter.
 
 ---
 
@@ -367,7 +399,7 @@ Hide the controls with `display.navigation: false`, or make them smaller with `d
 |--------|------|---------|-------------|
 | `display.compact` | boolean | `false` | Thin legend with small flat tick labels, in either position; labels that would overlap are left out. Also shrinks the navigation buttons to 18px |
 | `display.decimals` | number | Auto | Fixed decimal places (0-10) for cell labels and legend tick labels |
-| `display.height` | number | Auto | Fixed height in pixels for the grid; cells and date labels adapt to fit |
+| `display.height` | number | Auto | Height in pixels of the grid's rows (not counting the header row above them); the rows share it exactly and date labels adapt. Not used when the card's rows are set in a sections view (see [Card Height](#card-height)) |
 | `display.hide_zero` | boolean | `false` | When labels are on, omit the label if the value displays as 0 |
 | `display.labels` | boolean | `false` | Show numeric values inside each cell (opt-in) |
 | `display.legend` | boolean or string | `true` | Where the color scale legend goes: `bottom` (or `true`), `right`, or `false` to hide it |
