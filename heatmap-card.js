@@ -1043,12 +1043,16 @@ const HA_CARD_SIZE_UNIT_PX = 50;
 // Sections-view width in columns, from the Home Assistant custom card documentation.
 const SECTION_COLUMNS = 12;
 
-// Width of the row-title gutter. Must stay in step with `.hm-row-title` in static styles.
+/*
+    Width of the row-title column until it has been measured (#24). After that the
+    column is as wide as its widest label (row_title_width_px()), so a carpet plot's
+    "00".."23" no longer reserves room for a date.
+*/
 const ROW_TITLE_WIDTH_PX = 50;
 
-// Where the first cell starts: the row-title column plus the table cell's default 1px
-// padding either side. Must stay in step with the left margins of `.legend-flat` and
-// `.hm-title-below`.
+// Where the first cell starts until measured: the row-title column plus the table
+// cell's default 1px padding either side. Also the fallback of the --hm-gutter CSS
+// variable in `.legend-flat` and `.hm-title-below`.
 const ROW_TITLE_GUTTER_PX = ROW_TITLE_WIDTH_PX + 2;
 
 // Values `display.legend` accepts besides true (= 'bottom') and false (hidden).
@@ -1839,6 +1843,11 @@ class HeatmapCard extends LitElement {
             // Height of the grid's header row (the time or date labels), measured with
             // the grid. A side legend starts below it, beside the first row of cells.
             grid_header_height: 0,
+            // Row-title column (#24): the widest label it can show, measured from the
+            // hidden sizer in the corner cell, and where the first column of cells then
+            // starts. Undefined until measured; see row_title_width_px()/gutter_px().
+            row_title_px: { attribute: false },
+            measured_gutter_px: { attribute: false },
             // Set by Home Assistant: 'grid' in a sections view. Fill mode needs it.
             layout: { attribute: false },
             // Fill mode only (fills_section()): the grid height that makes the card
@@ -1885,7 +1894,7 @@ class HeatmapCard extends LitElement {
                         aria-describedby="grid-hint" @keydown=${this.grid_keydown}>
                         <thead>
                             <tr class="hr${this.myhass.locale.time_format}">
-                                <th class="hm-row-title">${this.corner_label()}</th>
+                                ${this.render_corner(is_horizontal)}
                                 ${is_horizontal ? this.date_column_headers() : this.date_table_headers()}
                             </tr>
                         </thead>
@@ -1904,7 +1913,7 @@ class HeatmapCard extends LitElement {
         const below = (this.title_position() === 'below');
         return html`
             <ha-card header="${below ? undefined : this.meta.title}" id="card">
-                <div class="card-content">
+                <div class="card-content" style="--hm-gutter: ${this.gutter_px()}px;">
                     ${this.render_navigation()}
                     <p id="grid-hint" class="visually-hidden">Use the arrow keys to move between cells. Enter shows the value.</p>
                     ${legend_right ? html`
@@ -2068,7 +2077,7 @@ class HeatmapCard extends LitElement {
             ? (this.slot_count() || 24)
             : this.grid.length;
 
-        const usable_width = this.grid_width - ROW_TITLE_WIDTH_PX;
+        const usable_width = this.grid_width - this.gutter_px();
         const cell_w = usable_width / Math.max(columns, 1);
         const cell_h = this.grid_body_height() / Math.max(rows, 1);
 
@@ -2206,8 +2215,9 @@ class HeatmapCard extends LitElement {
         const columns = this.ordered_columns();
         const slots = [];
         for (let slot = 0; slot < slot_count; slot++) {
+            const label = this.time_axis_label(slot, stride);
             slots.push(html`<tr>
-                <td class="hm-row-title"><span>${this.time_axis_label(slot, stride)}</span></td>
+                <td class="hm-row-title"><span class="${label ? 'hm-tick' : ''}">${label}</span></td>
                 ${columns.map(({ entry, row }) => this.render_cell(entry.vals[slot] ?? null, row, slot))}
             </tr>`);
         }
@@ -2215,18 +2225,17 @@ class HeatmapCard extends LitElement {
     }
 
     /*
-        Label for one row of the time axis, or a filler dot when this row falls between
-        labels.
+        Label for one row of the time axis, or '' when this row falls between labels.
 
-        The dot matters: with 24 hourly rows squeezed into a short card the labels thin to
-        every second row, and a bare "00, 02, 04" reads as if each cell covered two hours.
-        Marking the skipped rows shows that there is a row between them. This is the same
-        convention date_table_headers() already uses for unlabelled hour columns in the
-        vertical layout.
+        Unlabelled rows used to show a filler dot, so that a thinned "00, 03, 06" could
+        not be read as three-hour cells. Once the labels sat next to the cells (#24) the
+        dots made a busy dotted line, so a labelled row now carries a short tick against
+        the cells instead (`.hm-tick`): it pins the label to its own row, which matters
+        when the text is taller than the row, and the gap between ticks shows the rows
+        in between.
     */
     time_axis_label(slot, stride) {
-        if (slot % stride === 0) { return this.slot_label(slot); }
-        return '·';
+        return (slot % stride === 0) ? this.slot_label(slot) : '';
     }
 
     /*
@@ -2342,8 +2351,8 @@ class HeatmapCard extends LitElement {
         const interval = this.time_interval();
         const hour = slot * interval;
         if (this.myhass.locale.time_format === '12') {
-            // 12-hour labels are already wide ("12 AM"); a range would not fit the
-            // 50px gutter, so only the start of the bucket is shown.
+            // 12-hour labels are already wide ("12 AM"); a range would double the
+            // row-title column (#24), so only the start of the bucket is shown.
             return hour_label_12h(hour);
         }
         const start = String(hour).padStart(2, '0');
@@ -2364,6 +2373,64 @@ class HeatmapCard extends LitElement {
             ? 'ui.dialogs.helper_settings.input_datetime.time'
             : 'ui.dialogs.helper_settings.input_datetime.date';
         return this.myhass.localize(key) || (time_down_side ? 'Time' : 'Date');
+    }
+
+    /*
+        Corner cell of the header row, which also sets the width of the row-title column
+        (#24). The table is `table-layout: fixed`, so the column takes the width given to
+        this cell, not the width of its labels. The hidden sizer holds every label the
+        column can show; observe_grid() measures it and row_title_width_px() returns the
+        result, so the column fits its labels in the card's real font.
+
+        Horizontal layout hides the corner label visually (screen readers still get it):
+        "Time" is wider than "00".."23" and would set the width by itself. Vertical layout
+        keeps it, and the sizer includes it, because a date column is about as wide.
+    */
+    render_corner(is_horizontal) {
+        const width = this.row_title_width_px();
+        return html`<th class="hm-row-title" style="width: ${width}px; min-width: ${width}px;">
+            <span class="${is_horizontal ? 'visually-hidden' : ''}">${this.corner_label()}</span>
+            <div class="hm-row-sizer" aria-hidden="true">${this.row_title_labels(is_horizontal)
+                .map((label) => html`<div>${label}</div>`)}</div>
+        </th>`;
+    }
+
+    /*
+        Every distinct label the row-title column can show, whatever the label stride:
+        the stride changes with the card's height, and the column should not change width
+        with it. Horizontal: the time axis. Vertical: the dates (or, in minute-mode hour
+        rows, hours and the midnight dates), plus the corner label.
+    */
+    row_title_labels(is_horizontal) {
+        const labels = new Set();
+        if (is_horizontal) {
+            const slots = this.slot_count();
+            for (let slot = 0; slot < slots; slot++) { labels.add(this.slot_label(slot)); }
+        } else {
+            this.grid.forEach((entry, row) => labels.add(this.vertical_row_title(entry, row, 1)));
+            labels.add(this.corner_label());
+        }
+        labels.delete('');
+        return [...labels];
+    }
+
+    /*
+        Content width of the row-title column: the measured width of its widest label,
+        rounded up so it cannot wrap. ROW_TITLE_WIDTH_PX until measured, or when nothing
+        was measured (no labels yet, or the card is hidden).
+    */
+    row_title_width_px() {
+        return (this.row_title_px > 0) ? this.row_title_px : ROW_TITLE_WIDTH_PX;
+    }
+
+    /*
+        Where the first column of cells starts, from the grid's left edge: the row-title
+        column with its padding. Measured from the corner cell; ROW_TITLE_GUTTER_PX until
+        then. Cell widths, date header thinning and the flat legend use it, and the
+        --hm-gutter CSS variable carries it to the flat legend and the small title.
+    */
+    gutter_px() {
+        return (this.measured_gutter_px > 0) ? this.measured_gutter_px : ROW_TITLE_GUTTER_PX;
     }
 
     /*
@@ -2422,7 +2489,7 @@ class HeatmapCard extends LitElement {
     day_column_headers() {
         const columns = this.ordered_columns();
         const column_px = (this.grid_width > 0 && columns.length > 0)
-            ? (this.grid_width - ROW_TITLE_WIDTH_PX) / columns.length
+            ? (this.grid_width - this.gutter_px()) / columns.length
             : 0;
         const headers = [];
         var idx = 0;
@@ -2461,7 +2528,7 @@ class HeatmapCard extends LitElement {
         the grid width less the row-title gutter, which the dates do not occupy.
     */
     column_label_stride() {
-        const usable_px = this.grid_width - ROW_TITLE_WIDTH_PX;
+        const usable_px = this.grid_width - this.gutter_px();
         return label_stride(this.grid.length, usable_px, MIN_DATE_LABEL_PX);
     }
 
@@ -2815,7 +2882,7 @@ class HeatmapCard extends LitElement {
     */
     render_legend_flat() {
         const ticks = this.legend_scale(this.meta.scale);
-        const length = this.grid_width - ROW_TITLE_GUTTER_PX;
+        const length = this.grid_width - this.gutter_px();
         const shown = thin_ticks(ticks, length,
             (tick) => this.legend_tick_text(tick[1]).length * LEGEND_COMPACT_CHAR_PX);
         return html`
@@ -3220,21 +3287,50 @@ class HeatmapCard extends LitElement {
         if (!grid) { return; }
         const card = root.querySelector('#card');
         const content = root.querySelector('.card-content');
+        // Row-title column (#24): the sizer gives the labels' width, and the corner
+        // cell changes size when the column is set to it.
+        const sizer = root.querySelector('.hm-row-sizer');
+        const corner = sizer?.parentElement ?? null;
         const watched = this._observed;
         if (this._grid_observer && watched &&
-            watched.grid === grid && watched.card === card && watched.content === content) {
+            watched.grid === grid && watched.card === card && watched.content === content &&
+            watched.sizer === sizer) {
             return;
         }
         this._grid_observer?.disconnect();
-        this._observed = { grid, card, content };
+        this._observed = { grid, card, content, sizer };
         this._grid_observer = new ResizeObserver((entries) => {
             const box = entries.find((entry) => entry.target === grid)?.contentRect;
             if (box) { this.record_grid_size(grid, box); }
+            const labels = entries.find((entry) => entry.target === sizer)?.contentRect;
+            if (labels) { this.record_row_title_width(labels.width); }
+            if (corner) { this.record_gutter(grid, corner); }
             this.update_fill(grid, card, content);
         });
-        for (const element of new Set([grid, card, content])) {
+        for (const element of new Set([grid, card, content, sizer, corner])) {
             if (element) { this._grid_observer.observe(element); }
         }
+    }
+
+    /*
+        Stores the width of the widest row title (`px`, the sizer's content width), which
+        render_corner() gives the column. Rounded up so a label cannot wrap. The sizer is
+        positioned out of the flow, so its width does not depend on the column's and
+        setting the column cannot feed back into this measurement.
+    */
+    record_row_title_width(px) {
+        const width = Math.ceil(px);
+        if (width !== this.row_title_px) { this.row_title_px = width; }
+    }
+
+    /*
+        Stores where the first column of cells starts (gutter_px()): the corner cell's
+        right edge, from the grid's left edge. Read after layout, inside the observer.
+    */
+    record_gutter(grid, corner) {
+        const px = corner.getBoundingClientRect().right - grid.getBoundingClientRect().left;
+        if (Math.abs(px - (this.measured_gutter_px ?? 0)) < 0.5) { return; }
+        this.measured_gutter_px = px;
     }
 
     /*
@@ -4525,11 +4621,27 @@ class HeatmapCard extends LitElement {
                 overflow: hidden;
                 font-size: 90%;
             }
+            /*
+                Width is set on the corner cell by render_corner(), from the measured
+                labels (#24); the table's fixed layout gives it to the whole column.
+            */
             .hm-row-title {
                 text-align: left;
                 max-height: 20px;
-                min-width: 50px;
-                width: 50px;
+            }
+            /*
+                Hidden copy of every row title (render_corner()). Out of the flow, so it
+                is as wide as its widest line whatever the column's width; no height, so
+                it adds nothing to the header row.
+            */
+            .hm-row-sizer {
+                position: absolute;
+                top: 0;
+                left: 0;
+                height: 0;
+                overflow: hidden;
+                visibility: hidden;
+                white-space: nowrap;
             }
             .hm-box {
                 background-color: currentcolor;
@@ -4621,20 +4733,42 @@ class HeatmapCard extends LitElement {
                 transform: translateY(-50%);
             }
             /*
-                Filler dots between time-axis labels: present enough to show a row exists,
-                quiet enough not to compete with the labels themselves.
+                Time axis down the side (horizontal layout). The right padding holds a
+                2px gap and the 4px tick of a labelled row (#24); the tick touches the
+                cells, like the marks on the side legend.
             */
             table.horizontal .hm-row-title {
                 text-align: right;
-                padding-right: 4px;
+                padding-right: 6px;
+            }
+            table.horizontal td.hm-row-title > span {
+                position: relative;
+            }
+            table.horizontal td.hm-row-title > span.hm-tick::after {
+                content: "";
+                position: absolute;
+                top: 50%;
+                right: -6px;
+                width: 4px;
+                border-top: 1px solid currentcolor;
             }
 
-            table.fixed-height .hm-row-title > span {
+            table.fixed-height td.hm-row-title > span {
                 position: absolute;
                 left: 0;
                 top: 50%;
                 transform: translateY(-50%);
                 white-space: nowrap;
+            }
+            /*
+                Out of the flow the span ignores text-align, so horizontal layout's time
+                labels sat at the left edge of the column, away from the cells (#24).
+                The 6px matches the column's padding-right above, so the tick lands in
+                the same place in both height modes.
+            */
+            table.horizontal.fixed-height td.hm-row-title > span {
+                left: auto;
+                right: 6px;
             }
             /* Keyboard focus (see grid_keydown). Inset so it stays inside small cells. */
             .hm-box:focus-visible {
@@ -4745,10 +4879,11 @@ class HeatmapCard extends LitElement {
 
             /*
                 Compact legend below the grid. The left margin is the row-title gutter
-                (ROW_TITLE_GUTTER_PX), so the bar spans exactly the cells above it.
+                (--hm-gutter, set from gutter_px()), so the bar spans exactly the cells
+                above it.
             */
             .legend-flat {
-                margin: 8px 0 0 52px;
+                margin: 8px 0 0 var(--hm-gutter, 52px);
                 font-size: 70%;
             }
             .legend-flat .legend-bar {
@@ -4843,14 +4978,14 @@ class HeatmapCard extends LitElement {
 
             /*
                 Small title below the grid (display.title: below, #23). Centred on the
-                cells: the left margin is the row-title gutter (ROW_TITLE_GUTTER_PX), as
+                cells: the left margin is the row-title gutter (--hm-gutter), as
                 for .legend-flat. In a column too narrow to spare it (a side legend in a
                 small slot) the margin shrinks to nothing, or a long title would be
                 squeezed into a sliver one or two letters wide. Wraps rather than widening
                 the card (friendly names come from integrations and can be long).
             */
             .hm-title-below {
-                margin: 8px 0 0 clamp(0px, calc(100% - 52px - 6em), 52px);
+                margin: 8px 0 0 clamp(0px, calc(100% - var(--hm-gutter, 52px) - 6em), var(--hm-gutter, 52px));
                 text-align: center;
                 font-size: 90%;
                 color: var(--secondary-text-color);

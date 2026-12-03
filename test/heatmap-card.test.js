@@ -827,7 +827,7 @@ test('slot_label describes the whole bucket in 24h and its start in 12h', () => 
     assert.equal(card(2, '24').slot_label(5), '10-12');
     // The final bucket wraps to 00 rather than showing 24.
     assert.equal(card(2, '24').slot_label(11), '22-00');
-    // 12h would not fit a range in the 50px gutter, so it shows the start only.
+    // 12h shows the start only: a range would double the row-title column (#24).
     assert.equal(card(2, '12').slot_label(0), '12 AM');
     assert.equal(card(2, '12').slot_label(7), '2 PM');
 });
@@ -926,17 +926,15 @@ test('getGridOptions lets the card take its natural height in sections view', ()
     assert.ok(opts({ orientation: 'horizontal' }).min_columns > opts({}).min_columns);
 });
 
-test('time_axis_label marks skipped rows so thinning cannot be misread', () => {
+test('time_axis_label leaves skipped rows blank (#24: ticks replaced the dots)', () => {
     const card = makeCard({
         config: { mode: 'hourly', time_interval: 1, orientation: 'horizontal' },
         myhass: { locale: { time_format: '24' } }
     });
-    // With stride 2 a bare "00, 02, 04" would read as two-hour cells. The dot shows
-    // there is an unlabelled row in between.
     assert.equal(card.time_axis_label(0, 2), '00');
-    assert.equal(card.time_axis_label(1, 2), '·');
+    assert.equal(card.time_axis_label(1, 2), '');
     assert.equal(card.time_axis_label(2, 2), '02');
-    // Nothing is skipped at stride 1, so no dots appear.
+    // Nothing is skipped at stride 1.
     assert.equal(card.time_axis_label(1, 1), '01');
     assert.equal(card.time_axis_label(23, 1), '23');
 });

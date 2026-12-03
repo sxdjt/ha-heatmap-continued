@@ -201,7 +201,7 @@ test('the compact bottom legend is flat, under the cells, and thinned to the gri
     assert.equal(count(text, /class="legend-mark"/g), 6, 'unmeasured: every tick');
     assert.equal(count(text, /class="legend-caption/g), 6);
 
-    // 100px of bar (the grid less its 52px row-title gutter). "0 W" is 18px, "10 W" 24px.
+    // 100px of bar (the grid less the unmeasured 52px row-title gutter). "0 W" is 18px, "10 W" 24px.
     card.grid_width = 152;
     text = markup(card.render_legend());
     const captions = Array.from(text.matchAll(/class="legend-caption ([a-z]*)"\s*style="left: ([\d.]+)%;">([^<]*)</g),
