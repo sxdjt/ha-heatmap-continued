@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [2026.12.3] - 2026-12-03
+
+Stable release of the 2026.12.3-beta.1 pre-release (details in its entry below): the column of labels on the left is only as wide as its labels, and hour labels get ticks instead of dots (#24). Thanks to @gcoan for the report and testing.
+
 ## [2026.12.3-beta.1] - 2026-12-03 (pre-release)
 
 The column of labels on the left is only as wide as its labels, so the grid gets the space.
