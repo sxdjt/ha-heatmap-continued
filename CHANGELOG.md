@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [2026.12.3-beta.1] - 2026-12-03 (pre-release)
+
+The column of labels on the left is only as wide as its labels, so the grid gets the space.
+
 ### Changed
 - The column of labels on the left is now only as wide as its labels (#24, reported by @gcoan). It used to be 50px whatever it held, so the hour labels of a horizontal card ("00" to "23") left a wide gap before the cells. The space goes to the grid: about 30px more on a horizontal card, and about 10px on a vertical one. In horizontal layout the "Time" heading above the hours is no longer shown (screen readers still announce it), since it was wider than the hours themselves. The compact legend and the small title below the grid follow the new width.
 - The dots between the hour labels of a horizontal card are replaced by a short tick beside each label, against the cells, like the marks on the legend. Next to the cells the dots made a busy dotted line; the tick also shows which row a label belongs to when the text is taller than the row.
